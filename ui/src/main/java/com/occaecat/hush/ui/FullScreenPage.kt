@@ -2,6 +2,8 @@
 
 package com.occaecat.hush.ui
 
+import androidx.compose.ui.res.stringResource
+import com.occaecat.hush.ui.R as Res
 import android.Manifest
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.only
@@ -113,6 +115,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
@@ -144,17 +151,52 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * A full-screen page over the app (same frame as Find Your Equalizer): close button, title, scrolling body. Opened as
- * a destination of the app's navigation ([LocalInNav]) it is drawn in place with a back arrow, grows out of the row
- * that opened it ([sharedPage]) and leaves with the navigation's predictive back; anywhere else it is its own window.
+ * A full-screen page over the app: back arrow, title, scrolling body. Opened as a destination of the app's
+ * navigation ([LocalInNav]) it is drawn in place, grows out of the row that opened it ([sharedPage]) and leaves with
+ * the navigation's predictive back; anywhere else it is its own window and slides in over the app. A [task] (a test
+ * or a wizard the user finishes or abandons) closes with a cross and rises from below instead, as Material's
+ * full-screen dialogs do.
+ *
+ * The body runs to the bottom of the window, behind the gesture bar; the frame adds the room after the last item, so
+ * pages end with their content, not with a spacer of their own.
  */
 @Composable
 fun FullScreenPage(
     title: String,
     onClose: () -> Unit,
     bottomBar: (@Composable () -> Unit)? = null,
+    task: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    PageHost(onClose, task) { close ->
+        PageFrame(title, close, task, bottomBar) { end ->
+            Column(
+                Modifier.widthIn(max = PageMaxWidth).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Space.m),
+            ) {
+                content()
+                Spacer(Modifier.height(end))
+            }
+        }
+    }
+}
+
+/** [FullScreenPage] around a lazy list, for long pages (a brand's fifty models): only the rows on screen are built. */
+@Composable
+fun FullScreenLazyPage(title: String, onClose: () -> Unit, content: LazyListScope.() -> Unit) {
+    PageHost(onClose, task = false) { close ->
+        PageFrame(title, close, task = false, bottomBar = null) { end ->
+            LazyColumn(
+                Modifier.widthIn(max = PageMaxWidth).fillMaxSize(),
+                contentPadding = PaddingValues(start = Space.m, end = Space.m, bottom = end),
+                content = content,
+            )
+        }
+    }
+}
+
+/** Where a page is drawn: in place as a navigation destination, or in a window of its own with its own motion. */
+@Composable
+private fun PageHost(onClose: () -> Unit, task: Boolean, frame: @Composable (close: () -> Unit) -> Unit) {
     if (LocalInNav.current) {
         val key = LocalPageKey.current
         // Pages this one opens itself are windows over it again.
@@ -162,12 +204,12 @@ fun FullScreenPage(
             Surface(
                 Modifier.fillMaxSize().then(if (key != null) Modifier.sharedPage(key) else Modifier),
                 color = MaterialTheme.colorScheme.surface,
-            ) { PageFrame(title, onClose, back = true, bottomBar, content) }
+            ) { frame(onClose) }
         }
         return
     }
-    // Over the app in a window of its own: the window's stock zoom and dim are off, and the page itself rises in on
-    // springs and sinks away before [onClose] (the predictive back gesture carries it out on its own).
+    // Over the app in a window of its own: the window's stock zoom and dim are off, and the page itself comes in on
+    // springs and leaves before [onClose] (the predictive back gesture carries it out on its own).
     val shown = remember { MutableTransitionState(false).apply { targetState = true } }
     val dismiss = { shown.targetState = false }
     if (shown.isIdle && !shown.currentState && !shown.targetState) LaunchedEffect(Unit) { onClose() }
@@ -181,11 +223,14 @@ fun FullScreenPage(
         val motion = MaterialTheme.motionScheme
         AnimatedVisibility(
             shown,
-            enter = slideInVertically(page.defaultSpatialSpec()) { it / 6 } + fadeIn(motion.defaultEffectsSpec()),
-            exit = slideOutVertically(page.fastSpatialSpec()) { it / 6 } + fadeOut(motion.fastEffectsSpec()),
+            // A task rises from below; a page slides in from the end, the way the app's own destinations do.
+            enter = if (task) slideInVertically(page.defaultSpatialSpec()) { it / 6 } + fadeIn(motion.defaultEffectsSpec())
+                else slideInHorizontally(page.defaultSpatialSpec()) { it / 3 } + fadeIn(motion.defaultEffectsSpec()),
+            exit = if (task) slideOutVertically(page.fastSpatialSpec()) { it / 6 } + fadeOut(motion.fastEffectsSpec())
+                else slideOutHorizontally(page.fastSpatialSpec()) { it / 3 } + fadeOut(motion.fastEffectsSpec()),
         ) {
             Surface(Modifier.fillMaxSize().predictiveBack(onBack = onClose), color = MaterialTheme.colorScheme.surface) {
-                PageFrame(title, dismiss, back = false, bottomBar, content)
+                frame(dismiss)
             }
         }
     }
@@ -195,9 +240,10 @@ fun FullScreenPage(
 private fun PageFrame(
     title: String,
     onClose: () -> Unit,
-    back: Boolean,
+    task: Boolean,
     bottomBar: (@Composable () -> Unit)?,
-    content: @Composable ColumnScope.() -> Unit,
+    /** The body; [end] is the room it leaves after its last item (the gesture bar and a margin). */
+    body: @Composable (end: Dp) -> Unit,
 ) {
     val scroll = TopAppBarDefaults.pinnedScrollBehavior()
     Column(Modifier.fillMaxSize().nestedScroll(scroll.nestedScrollConnection)) {
@@ -205,7 +251,8 @@ private fun PageFrame(
             title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             navigationIcon = {
                 IconButton(onClick = onClose) {
-                    if (back) Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") else Icon(Icons.Filled.Close, "Close")
+                    if (task) Icon(Icons.Filled.Close, stringResource(Res.string.close))
+                    else Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(Res.string.back))
                 }
             },
             colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -217,18 +264,14 @@ private fun PageFrame(
                 .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)),
             contentAlignment = Alignment.TopCenter,
         ) {
-            Column(
-                Modifier.widthIn(max = PageMaxWidth).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Space.m),
-                content = content,
-            )
+            val bar = if (bottomBar == null) WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() else 0.dp
+            body(Space.l + bar)
         }
         if (bottomBar != null) {
             Box(
                 Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).padding(Space.m),
                 contentAlignment = Alignment.Center,
             ) { Box(Modifier.widthIn(max = PageMaxWidth)) { bottomBar() } }
-        } else {
-            Spacer(Modifier.windowInsetsPadding(WindowInsets.navigationBars))
         }
     }
 }

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="install_this_update_using_jabra_sound">Install this update using Jabra Sound+ and follow Jabra\'s instructions.</string>
+    <string name="jabra_update_instructions">Jabra update instructions</string>
+    <string name="off">Off</string>
+    <string name="automatic_pause">Automatic pause</string>
+    <string name="sleep_timeout">Sleep timeout</string>
+    <string name="announcements">Announcements</string>
+    <string name="voice">Voice</string>
+    <string name="tones">Tones</string>
+    <string name="pause_when_an_earbud_is_removed">Pause when an earbud is removed</string>
+    <string name="reset_buttons">Reset %1$s buttons</string>
+    <string name="earbuds">Earbuds</string>
+    <string name="connect_the_earbuds_to_check">Connect the earbuds to check</string>
+    <string name="firmware_is_available">Firmware %1$s is available</string>
+    <string name="couldn_t_check_jabra_firmware">Couldn\'t check Jabra firmware</string>
+    <string name="checking_with_jabra">Checking with Jabra…</string>
+    <string name="firmware_is_up_to_date">Firmware is up to date</string>
+    <string name="firmware_version">Firmware version %1$s</string>
+    <string name="latest">Latest %1$s</string>
+    <string name="installed">Installed %1$s</string>
+</resources>

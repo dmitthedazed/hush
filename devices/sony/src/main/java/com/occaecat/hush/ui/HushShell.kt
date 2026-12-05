@@ -2,6 +2,8 @@
 
 package com.occaecat.hush.ui
 
+import androidx.compose.ui.res.stringResource
+import com.occaecat.hush.sony.R as Res
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -116,48 +118,6 @@ fun subtitleFor(state: HeadphonesState) = when (state.phase) {
     Phase.IDLE -> null
 }
 
-/** Shown on Sound and Device while there is no control session. */
-@Composable
-fun NotConnectedPlaceholder(state: HeadphonesState, modifier: Modifier = Modifier) {
-    Column(
-        modifier.padding(vertical = 64.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(Space.m),
-    ) {
-        if (state.phase == Phase.FAILED) {
-            ModelDisk(state, size = 112.dp, dimmed = true)
-        } else {
-            ContainedLoadingIndicator(Modifier.size(96.dp))
-        }
-        Text(
-            when {
-                state.elsewhere != null -> "Controls are on ${state.elsewhere}"
-                state.phase == Phase.FAILED -> "Headphones not connected"
-                else -> "Waiting for the headphones"
-            },
-            style = MaterialTheme.typography.titleLargeEmphasized,
-            textAlign = TextAlign.Center,
-        )
-        Text(
-            if (state.elsewhere != null) "In multipoint only one device can change these settings. Hush takes over when music plays on this phone, or from the Listen tab."
-            else "Settings show up here once the control channel is open.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-        )
-        // Sony's own article for what's going on: multipoint when another source holds the controls, otherwise connecting.
-        if (state.phase == Phase.FAILED) {
-            val context = androidx.compose.ui.platform.LocalContext.current
-            val scope = androidx.compose.runtime.rememberCoroutineScope()
-            androidx.compose.material3.TextButton(onClick = {
-                openHelpArticle(context, state,
-                    if (state.elsewhere != null) com.occaecat.hush.features.Help.Article.MULTIPOINT else com.occaecat.hush.features.Help.Article.CONNECTION, scope)
-            }) { Text(if (state.elsewhere != null) "How multipoint works" else "Connection troubleshooting") }
-        }
-        Spacer(Modifier.height(Space.s))
-    }
-}
-
 /** Top half of a fold lying flat: what the headphones are doing, readable from a distance. */
 @Composable
 internal fun StatusPane(state: HeadphonesState, vm: HeadphonesController, modifier: Modifier) {
@@ -183,9 +143,9 @@ internal fun StatusPane(state: HeadphonesState, vm: HeadphonesController, modifi
                     state.ncAsm?.let { nc ->
                         Text(
                             when (nc.mode) {
-                                AmbientMode.NOISE_CANCELLING -> "Noise canceling"
-                                AmbientMode.AMBIENT -> "Ambient sound · ${nc.ambientLevel}"
-                                AmbientMode.OFF -> "Noise control off"
+                                AmbientMode.NOISE_CANCELLING -> stringResource(Res.string.noise_canceling)
+                                AmbientMode.AMBIENT -> stringResource(Res.string.ambient_sound_2, nc.ambientLevel)
+                                AmbientMode.OFF -> stringResource(Res.string.noise_control_off)
                             },
                             style = MaterialTheme.typography.titleMediumEmphasized,
                             color = MaterialTheme.colorScheme.primary,
@@ -194,7 +154,7 @@ internal fun StatusPane(state: HeadphonesState, vm: HeadphonesController, modifi
                     if (state.phase == Phase.CONNECTED) {
                         // The one control worth reaching across the table for.
                         FilledTonalButton(onClick = vm::cycleNoiseMode, modifier = Modifier.padding(top = Space.s)) {
-                            Text("Switch mode")
+                            Text(stringResource(Res.string.switch_mode))
                         }
                     }
                 }

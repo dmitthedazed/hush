@@ -2,6 +2,8 @@
 
 package com.occaecat.hush.ui
 
+import androidx.compose.ui.res.stringResource
+import com.occaecat.hush.sony.R as Res
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 
@@ -49,14 +51,12 @@ fun PermissionScreen(onGrant: () -> Unit) {
             val compact = LocalLayout.current.compactHeight
             ShapeBadge(Icons.Outlined.Bluetooth, size = if (compact) 96.dp else 160.dp, polygon = MaterialShapes.Cookie12Sided, spinning = true)
             Spacer(Modifier.height(if (compact) Space.m else Space.xl))
-            Text(
-                "Talk to your headphones",
+            Text(stringResource(Res.string.talk_to_your_headphones),
                 style = MaterialTheme.typography.headlineMediumEmphasized,
                 textAlign = TextAlign.Center,
             )
             Spacer(Modifier.height(Space.s))
-            Text(
-                "Hush needs the Nearby devices permission to open a control channel to your Sony headset.",
+            Text(stringResource(Res.string.hush_needs_the_nearby_devices_permission),
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
@@ -68,7 +68,7 @@ fun PermissionScreen(onGrant: () -> Unit) {
                 modifier = Modifier.height(ButtonDefaults.MediumContainerHeight),
                 contentPadding = ButtonDefaults.contentPaddingFor(ButtonDefaults.MediumContainerHeight),
             ) {
-                Text("Allow", style = ButtonDefaults.textStyleFor(ButtonDefaults.MediumContainerHeight))
+                Text(stringResource(Res.string.allow), style = ButtonDefaults.textStyleFor(ButtonDefaults.MediumContainerHeight))
             }
         }
     }
@@ -77,13 +77,12 @@ fun PermissionScreen(onGrant: () -> Unit) {
 @Composable
 fun DevicePickerScreen(state: HeadphonesState, onRefresh: () -> Unit, onPick: (String) -> Unit) {
     TabScaffold(
-        title = "Hush",
-        subtitle = "Choose your headphones",
-        actions = { IconButton(onClick = onRefresh) { Icon(Icons.Outlined.Refresh, "Refresh") } },
+        title = stringResource(Res.string.hush),
+        subtitle = stringResource(Res.string.choose_your_headphones),
+        actions = { IconButton(onClick = onRefresh) { Icon(Icons.Outlined.Refresh, stringResource(Res.string.refresh)) } },
     ) {
         wideItem {
-            Text(
-                "Pair your headphones in Android Bluetooth settings first, then pick them here.",
+            Text(stringResource(Res.string.pair_your_headphones_in_android_bluetooth),
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = ItemWidth.padding(horizontal = Space.s),
@@ -97,11 +96,11 @@ fun DevicePickerScreen(state: HeadphonesState, onRefresh: () -> Unit, onPick: (S
                     container = MaterialTheme.colorScheme.surfaceContainerHighest,
                     content = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(Space.m))
-                Text("No paired devices", style = MaterialTheme.typography.titleLargeEmphasized)
+                Text(stringResource(Res.string.no_paired_devices), style = MaterialTheme.typography.titleLargeEmphasized)
             }
         }
-        if (sony.isNotEmpty()) item { DeviceGroup("Sony headphones", sony, state.address, onPick) }
-        if (other.isNotEmpty()) item { DeviceGroup("Other devices", other, state.address, onPick) }
+        if (sony.isNotEmpty()) item { DeviceGroup(stringResource(Res.string.sony_headphones), sony, state.address, onPick) }
+        if (other.isNotEmpty()) item { DeviceGroup(stringResource(Res.string.other_devices), other, state.address, onPick) }
     }
 }
 
@@ -122,9 +121,9 @@ private fun DeviceGroup(title: String, devices: List<PairedDevice>, lastUsed: St
                             container = MaterialTheme.colorScheme.secondaryContainer,
                             content = MaterialTheme.colorScheme.onSecondaryContainer)
                     },
-                    supportingContent = { Text(if (d.address == lastUsed) "Last used" else d.address) },
+                    supportingContent = { Text(if (d.address == lastUsed) stringResource(Res.string.last_used) else d.address) },
                     trailingContent = if (d.address == lastUsed) {
-                        { Icon(Icons.Outlined.Check, "Last used", tint = MaterialTheme.colorScheme.primary) }
+                        { Icon(Icons.Outlined.Check, stringResource(Res.string.last_used), tint = MaterialTheme.colorScheme.primary) }
                     } else null,
                     content = { Text(d.name) },
                 )

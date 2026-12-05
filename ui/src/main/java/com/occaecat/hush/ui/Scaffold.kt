@@ -289,8 +289,8 @@ class HeroCollapse {
 }
 
 /** An item that spans every column (banners, placeholders). */
-fun LazyStaggeredGridScope.wideItem(content: @Composable () -> Unit) =
-    item(span = StaggeredGridItemSpan.FullLine) {
+fun LazyStaggeredGridScope.wideItem(key: Any? = null, content: @Composable () -> Unit) =
+    item(key = key, contentType = "wide", span = StaggeredGridItemSpan.FullLine) {
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
             Box(Modifier.widthIn(max = ColumnMaxWidth)) { content() }
         }

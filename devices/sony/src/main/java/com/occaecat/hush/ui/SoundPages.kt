@@ -2,6 +2,8 @@
 
 package com.occaecat.hush.ui
 
+import androidx.compose.ui.res.stringResource
+import com.occaecat.hush.sony.R as Res
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -103,6 +105,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -204,9 +207,9 @@ fun HearingTestPage(vm: HeadphonesController, onClose: () -> Unit) {
         onClose()
     }
 
-    FullScreenPage(
-        "Hearing test",
+    FullScreenPage(stringResource(Res.string.hearing_test),
         onClose = { close(false) },
+        task = true,
         bottomBar = {
             Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
                 when {
@@ -214,23 +217,23 @@ fun HearingTestPage(vm: HeadphonesController, onClose: () -> Unit) {
                         // Test against a flat headset: EQ off, so the tones aren't shaped by a preset.
                         vm.selectEqPreset(0x00)
                         playStep(0)
-                    }, modifier = Modifier.weight(1f).height(56.dp)) { Text("Start") }
+                    }, modifier = Modifier.weight(1f).height(56.dp)) { Text(stringResource(Res.string.start)) }
                     step < HearingTest.tones.size -> {
-                        OutlinedButton(onClick = { playStep(step + 1) }, modifier = Modifier.weight(1f).height(72.dp)) { Text("Can't hear") }
+                        OutlinedButton(onClick = { playStep(step + 1) }, modifier = Modifier.weight(1f).height(72.dp)) { Text(stringResource(Res.string.can_t_hear)) }
                         Button(onClick = {
                             heard[HearingTest.tones[step].band] = level
                             playStep(step + 1)
-                        }, modifier = Modifier.weight(2f).height(72.dp)) { Text("I hear it", style = MaterialTheme.typography.titleMedium) }
+                        }, modifier = Modifier.weight(2f).height(72.dp)) { Text(stringResource(Res.string.i_hear_it), style = MaterialTheme.typography.titleMedium) }
                     }
                     else -> {
-                        OutlinedButton(onClick = { heard.clear(); playStep(0) }, modifier = Modifier.weight(1f).height(56.dp)) { Text("Retry") }
+                        OutlinedButton(onClick = { heard.clear(); playStep(0) }, modifier = Modifier.weight(1f).height(56.dp)) { Text(stringResource(Res.string.retry)) }
                         Button(onClick = {
                             result?.let {
                                 vm.writeEqPreset(HeadphonesController.CUSTOM_PRESET, it)
                                 SoundStore.saveEq("Hearing test", it, "Hearing test · " + DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date()))
                             }
                             close(true)
-                        }, modifier = Modifier.weight(1f).height(56.dp)) { Text("Apply") }
+                        }, modifier = Modifier.weight(1f).height(56.dp)) { Text(stringResource(Res.string.apply)) }
                     }
                 }
             }
@@ -248,37 +251,36 @@ fun HearingTestPage(vm: HeadphonesController, onClose: () -> Unit) {
                 step < 0 -> {
                     ShapeBadge(Icons.Outlined.Hearing, size = 96.dp)
                     Spacer(Modifier.height(Space.l))
-                    Text("Tune the sound to your ears", style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
+                    Text(stringResource(Res.string.tune_the_sound_to_your_ears), style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
                     Spacer(Modifier.height(Space.m))
                     Text(
-                        "Find a quiet place, turn on noise canceling and set the volume to about a third. You'll hear six " +
-                            "beeping tones that slowly get louder; press “I hear it” as soon as you can make one out.",
+                        stringResource(Res.string.find_a_quiet_place_turn_on),
                         style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
                     )
                     Spacer(Modifier.height(Space.m))
-                    Text(
-                        "Bands where you hear less than usual get a gentle boost (at most +6 dB). This is a comfort setting, not a medical test.",
+                    Text(stringResource(Res.string.bands_where_you_hear_less_than),
                         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center,
                     )
                 }
                 step < HearingTest.tones.size -> {
                     val tone = HearingTest.tones[step]
                     val pulse = rememberInfiniteTransition(label = "pulse")
-                    val s by pulse.animateFloat(0.9f, 1.1f, infiniteRepeatable(tween(400), RepeatMode.Reverse), label = "s")
+                    // Read in the layer: the badge pulses without recomposing the page on every frame.
+                    val s = pulse.animateFloat(0.9f, 1.1f, infiniteRepeatable(tween(400), RepeatMode.Reverse), label = "s")
                     Spacer(Modifier.height(Space.xl))
-                    Box(Modifier.size(180.dp).scale(s), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(180.dp).graphicsLayer { scaleX = s.value; scaleY = s.value }, contentAlignment = Alignment.Center) {
                         ShapeBadge(Icons.Outlined.Hearing, size = 180.dp, spinning = true)
                     }
                     Spacer(Modifier.height(Space.l))
                     Text(tone.label, style = MaterialTheme.typography.headlineMedium)
-                    Text("Tone ${step + 1} of ${HearingTest.tones.size}", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(stringResource(Res.string.tone_of, step + 1, HearingTest.tones.size), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.height(Space.m))
                     val frac = ((level - HearingTest.START_DB) / (HearingTest.MAX_DB - HearingTest.START_DB)).toFloat()
                     LinearWavyProgressIndicator(progress = { frac }, modifier = Modifier.widthIn(max = 240.dp).fillMaxWidth())
-                    Text("Getting louder…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(stringResource(Res.string.getting_louder), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 else -> result?.let { lv ->
-                    Text("Your hearing EQ", style = MaterialTheme.typography.headlineSmall)
+                    Text(stringResource(Res.string.your_hearing_eq), style = MaterialTheme.typography.headlineSmall)
                     Spacer(Modifier.height(Space.m))
                     Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
                         Row(Modifier.padding(Space.m)) {
@@ -286,7 +288,7 @@ fun HearingTestPage(vm: HeadphonesController, onClose: () -> Unit) {
                                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                                     Text(if (l > 10) "+${l - 10}" else "${l - 10}", style = MaterialTheme.typography.titleMedium,
                                         color = if (l == 10) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary)
-                                    Text(if (i == 0) "Bass" else Labels.sixBands[i], style = MaterialTheme.typography.labelSmall,
+                                    Text(if (i == 0) stringResource(Res.string.bass) else Labels.sixBands[i], style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
@@ -294,8 +296,8 @@ fun HearingTestPage(vm: HeadphonesController, onClose: () -> Unit) {
                     }
                     Spacer(Modifier.height(Space.m))
                     Text(
-                        if (lv.all { it == 10 }) "Your hearing looks even across the bands, so no correction is needed."
-                        else "Apply writes this to Manual and keeps a copy in the EQ library.",
+                        if (lv.all { it == 10 }) stringResource(Res.string.your_hearing_looks_even_across_the)
+                        else stringResource(Res.string.apply_writes_this_to_manual_and),
                         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
                     )
                 }

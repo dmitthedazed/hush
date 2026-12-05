@@ -100,6 +100,7 @@ object Insights {
     /** Starts recording [profile]'s device from [samples] (call once per device, from the module's init). */
     fun track(context: Context, profile: Profile, samples: Flow<Sample>) {
         open(context)
+        ActivityLog.init(context)
         if (profiles.put(profile.key, profile) != null) return
         val app = context.applicationContext
         val key = profile.key
@@ -153,6 +154,7 @@ object Insights {
         val s = up.getValue(key)
         val v = s.volume ?: return
         val today = LocalDate.now()
+        ActivityLog.minute(key)
         update(key) { snap ->
             val days = snap.days.toMutableList()
             val i = days.indexOfFirst { it.date == today }

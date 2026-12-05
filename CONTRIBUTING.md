@@ -23,6 +23,10 @@ A new brand, model or feature: [docs/EXTENDING.md](docs/EXTENDING.md). Every bra
 - No analytics, accounts or trackers. The app only talks to GitHub and the headphone makers' own servers.
 - Keep device identifiers (serial, Bluetooth address) hidden by default in the UI.
 
+## Text and translations
+
+User-visible text goes into the module's `res/values/strings.xml`, never into Kotlin: [docs/TRANSLATING.md](docs/TRANSLATING.md).
+
 ## Pull requests
 
 Keep them small. Say which headphones and firmware you tested with, and add screenshots for UI changes.

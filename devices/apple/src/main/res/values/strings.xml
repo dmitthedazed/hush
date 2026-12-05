@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="allow_usb_access">Allow USB access</string>
+    <string name="remote">Remote</string>
+    <string name="apple">Apple</string>
+    <string name="earpods_usb_c">EarPods (USB-C)</string>
+    <string name="every_check_matches_apple_s_earpods">Every check matches Apple’s EarPods (USB-C).</string>
+    <string name="looks_genuine">Looks genuine</string>
+    <string name="probably_genuine">Probably genuine</string>
+    <string name="nothing_contradicts_it_so_far_allow">Nothing contradicts it so far. Allow USB access for the full check.</string>
+    <string name="might_be_a_fake">Might be a fake</string>
+    <string name="some_of_what_these_earpods_report">Some of what these EarPods report doesn’t match Apple’s.</string>
+    <string name="not_earpods_usb_c">Not EarPods (USB-C)</string>
+    <string name="this_device_doesn_t_identify_itself">This device doesn’t identify itself as Apple EarPods.</string>
+    <string name="this_compares_what_the_earpods_report">"This compares what the EarPods report over USB with a genuine pair. EarPods have no cryptographic "</string>
+    <string name="authentication_so_a_perfect_copy_could">"authentication, so a perfect copy could still pass; a failed check is the meaningful result. For "</string>
+    <string name="certainty_check_the_serial_number_with">certainty, check the serial number with Apple.</string>
+    <string name="press_the_center_button">Press the center button</string>
+    <string name="play_or_pause">Play or pause</string>
+    <string name="press_twice_press_twice_and_hold">Press twice · press twice and hold to fast-forward</string>
+    <string name="next_track">Next track</string>
+    <string name="press_three_times_three_times_and">Press three times · three times and hold to rewind</string>
+    <string name="previous_track">Previous track</string>
+    <string name="press_to_answer_or_end_hold">Press to answer or end · hold to decline</string>
+    <string name="calls">Calls</string>
+    <string name="press_and_hold">Press and hold</string>
+    <string name="assistant">Assistant</string>
+    <string name="pdf_from_apple">PDF from Apple</string>
+    <string name="user_guide">User guide</string>
+    <string name="apple_support">Apple Support</string>
+    <string name="manuals_and_specs">Manuals and specs</string>
+    <string name="needs_the_serial_number">Needs the serial number</string>
+    <string name="copies_the_serial_number">Copies the serial number</string>
+    <string name="check_coverage">Check coverage</string>
+    <string name="apple_platform_security">Apple Platform Security</string>
+    <string name="how_apple_verifies_accessories">How Apple verifies accessories</string>
+    <string name="safe_listening_levels">Safe listening levels</string>
+    <string name="hearing_health">Hearing health</string>
+    <string name="apple_legal">Apple Legal</string>
+    <string name="hardware_warranty">Hardware warranty</string>
+    <string name="apple_store">Apple Store</string>
+</resources>

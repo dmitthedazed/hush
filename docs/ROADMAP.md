@@ -1,6 +1,7 @@
 # Roadmap
 
-Ideas in rough order; nothing here is built yet unless it says so.
+Ideas in rough order; nothing here is built yet unless it says *done*. "Unverified on device" means the code is
+built and unit-tested but has not run on a phone with headphones yet.
 
 ## Hush network: several devices, one pair of headphones
 
@@ -25,8 +26,12 @@ stay closed to it. This also makes it the first real test of the plugin API afte
 
 **Steps**
 
-1. **Multipoint capability** in `devices/api`: connected hosts, how many fit, disconnect host X. Sony implements it
-   with MDR (works from any connected host). A "Connected devices" page needs no network, so it ships first.
+1. **Multipoint capability** — *done.* `Multipoint` in `devices/api` (`devices/Multipoint.kt`): a live
+   `MultipointState` (hosts with connected / playing / this phone, `maxConnected`, `maxPaired`, `freeSlots`,
+   `canLetGo`), `disconnect(host)`, optional `connect` / `forget`. Sony maps the headset's own source list onto it
+   (`devices/sony/…/SonyMultipoint.kt`; works from any connected host). The "Connected devices" page
+   (`app/…/ui/ConnectedDevicesPage.kt`) is drawn from the capability alone. Headsets without source management
+   (the WH-1000XM4) leave it `null`. Unverified on device: no headset with a source list was on hand.
 2. **Message contract** in `:link`, in terms of capabilities (noise, equalizer, settings, batteries), never of a
    brand's protocol. `:link` already does this for the watch; generalise it.
 3. **Transport and trust:** discovery on the local network (NSD/mDNS, BLE as fallback), pairing by QR, an encrypted
@@ -45,34 +50,54 @@ stay closed to it. This also makes it the first real test of the plugin API afte
 
 ## Activity
 
-- **Activity tab:** listening statistics per headphone, a log of all time, the places where listening happened, and
-  use of Ambient Sound Control in scenes. Ranges: day / week / month / year / all time.
-- **Switch for the whole feature.** Offline first: nothing leaves the phone, and any connection to an online service
-  needs explicit consent.
-- **Badges and achievements** in the style of Sound Connect: nice 3D badges with different milestones.
-- **Import activity from a Sony account** (with consent).
+- **Activity tab** — *done, unverified on device.* A fourth tab next to Listen / Sound / Device
+  (`app/…/ui/ActivityPage.kt`), fed by `ActivityLog` / `ActivityStats` in `devices/api/…/features/ActivityLog.kt`:
+  listening time per headphone, by noise mode, by named place and by scene, with a chart per hour (today), day
+  (7 and 30 days), month (12 months) or year (all time), active days and the current streak.
+- **Switch for the whole feature** — *done.* Settings → Privacy → Activity, off by default. While it is off nothing
+  is written and the tab is not there. The history is one small record per device and day in `activity.json`, kept
+  until the user deletes it (the tab has "Delete history"); it goes into a backup only with "include history".
+  Nothing leaves the phone and no online service is involved, so there is nothing to consent to yet.
+- **Badges** — *done as flat badges.* Thirteen milestones (hours listened, streaks, hours with noise cancelling,
+  ambient sound and scenes, places, night and morning listening, different headphones) drawn as Material shapes
+  with progress. Proper 3D badge art is still to do and needs an artist, not code.
+- **Import activity from a Sony account** (with consent): not started, by decision.
 
 ## Sony
 
-- **360 Reality Audio:** try to pull the ear data from Sony and carry the personalisation over; if it turns out to be
-  too much trouble, drop it.
-- **Authenticity check over Bluetooth** for Sony headphones (the EarPods already have one over USB).
-- **Find tab:** a link to Google Find Hub for Sony headphones.
+- **360 Reality Audio** — *dropped after a look.* The personalisation is not on the headphones: Sound Connect's
+  setup (its "IASDK" screens) sends ear photos to Sony, which analyses them under a Sony account, and the result is
+  handed to each streaming app that supports 360 Reality Audio. There is nothing to read over MDR and nothing Hush
+  could carry over without acting as Sony's service and as those apps.
+- **Authenticity check over Bluetooth** — *done* (it was already in the code): `SonyCheck`
+  (`devices/sony-core/…/diag/SonyCheck.kt`, `SonyCheckTest`) compares what the headset reports over MDR, its
+  Bluetooth identity and what Sony's update server knows, and the Device tab shows it in the shared Authenticity
+  section.
+- **Find: a link to Google Find Hub** — *done, unverified on device.* The Find page (Device tab → Find) shows
+  "Open Find Hub" for controllers with `findHub` (Sony's Bluetooth headphones): the Find Hub app when installed,
+  else its website. Hush cannot tell whether the headphones were added to that network, and says so.
 
 ## App
 
-- **App settings page:** Hush's own settings in one place. Appearance (theme light/dark/system, dynamic colours or
-  the fixed palette, text size, motion), language, notifications and the foreground service, units, privacy and
-  consent (the Activity switch, online services), backup and restore, and "close the app completely".
+- **App settings page** — *done.* Device tab → About → Settings (`app/…/ui/SettingsPage.kt`, store
+  `ui/…/settings/AppSettings.kt`). Appearance (theme, wallpaper colours or the fixed palette, text size, reduce
+  motion), language (Android 13+ per-app language page), notifications (the alerts switch, a link to the system's
+  channels), units (distance), privacy (the Activity switch; "Online features", which gates every request through
+  `net/Online`), backup and restore of everything Hush keeps for every brand (`devices/api/…/backup/AppBackup.kt`,
+  the same `hush-backup` format Sony's page writes), plugins, and closing the app.
 
-- **"Close the app completely" button** that releases the control channel, so another controlling app can take it.
+- **"Close the app completely"** — *done.* `AppExit.closeCompletely`: every brand's `DeviceModule.release()` lets go
+  of its control channel, services and notifications stop, the process ends, and a persisted flag keeps the
+  background from reconnecting until Hush is opened again (or a widget, the tile or the watch asks to connect).
+  Unverified on device.
 
 ## Plugins
 
-- **A plugin system** for optional integrations that don't belong in the core app.
-- **Move the Xposed hook into it** as the first plugin (ColorOS My Devices / PantaConnect integration through
-  libxposed), and **cut Xposed out of the main app**: no hook classes, no Xposed manifest entries or dependencies
-  in `:app`.
+- **A plugin system** for optional integrations that don't belong in the core app. *First step done:* the
+  "events and actions" API (`:plugin:api`), the host in the app and the settings page; see [PLUGINS.md](PLUGINS.md).
+- **The Xposed hook is the first plugin** — *done:* `plugins/coloros` is its own APK
+  (`com.occaecat.hush.plugin.coloros`) with the hooks, the My Devices provider and the connect card. Hush has no
+  hook classes, Xposed metadata, libxposed dependency or ColorOS manifest entries left. Unverified on device.
 
 **What plugins are for:** keep everything tied to one firmware, root or third-party service out of the core, and let
 others add support without a pull request to Hush.
@@ -102,16 +127,33 @@ minimum plugin-API version. The app lists plugins in its settings, shows the per
 to the system installer, and warns when a plugin's signature changes. Entries are reviewed by pull request; a plugin
 can also be installed by hand from outside the catalog, with a clear warning.
 
-**First step:** a small "plugin → events and actions" API (automation and scene triggers), with the Xposed plugin as
-proof that the cut-out works. Brand plugins later.
+**First step** — *done, unverified on device:* a small "plugin → events and actions" API (automation and scene
+triggers), with the Xposed plugin as proof that the cut-out works. Still to do: brand plugins (a `DeviceModule` in an
+APK), `RemoteDeviceController` and the relay permission for Hush network, plugin-defined scene triggers shown in the
+scene editor, and the repository.
 
 ## Localization
 
-- **Move translations to Crowdin:** all user-visible text in string resources (per module), the source language synced
-  to a Crowdin project, translations pulled back into `values-<lang>` by CI, and a short guide for translators.
+- **Move translations to Crowdin** — *plumbing done, extraction partial.* Per-module `strings.xml`, `crowdin.yml`,
+  the Translations workflow that pulls approved strings into `values-<lang>` as a pull request, a generated
+  per-app language list and [TRANSLATING.md](TRANSLATING.md). About 800 strings are in resources: everything a
+  composable draws directly, templates included (as `%1$s` placeholders). What is still a literal in Kotlin is text
+  built outside composables: label tables (`Labels`, the capability and settings rows a controller returns as
+  data), notifications, widgets, tiles and complications, and error messages; roughly 800 literals. Those need the
+  code to carry a resource id instead of a string, so they are a refactor per brand module, not an extraction.
+  `scripts/extract-strings.py --deep` redoes the mechanical part after new screens are added. Counted strings
+  ("3 devices") were extracted as plain placeholders and still need to become `<plurals>`. Still to do by a
+  person: create the Crowdin project and add its two secrets. No translations exist yet.
 
 ## Other
 
-- **Logos for all protocols** the app shows (audio codecs and Bluetooth profiles such as LDAC, aptX, AAC, LC3, SBC, LE
-  Audio), in the codec chips and device details. Check each logo's trademark terms and credit them in About.
+- **Marks for all protocols** — *done as text marks; official logos skipped.* `AudioFormat` in `devices/api` names
+  the codecs and profiles (SBC, AAC, LDAC, the aptX family, LHDC, LC3, LE Audio) with a one-line description and the
+  trademark owner. Any brand makes its codec chip and the "Audio" group of the device details from it, and About
+  credits every owner. The official logos were checked and left out: Bluetooth SIG marks (LC3, LE Audio) are
+  licensed only to members for qualified products, and LDAC and aptX logos come with Sony's and Qualcomm's licence
+  programmes for certified products; AAC's is tied to its patent licence and SBC has none. **Kept by the maintainer's decision
+  (2026-11-13):** the Sony module still draws its SBC / AAC / LDAC / aptX / aptX HD chips from the logo bitmaps
+  recut from Sound Connect (`devices/sony/…/res/drawable-nodpi/logo_codec_*`, `codecLogo`). New brands get text
+  marks from `AudioFormat`.
 - Original product renders for non-Sony models; earbud and case glyphs are the fallback (`BatteryGlyphs`).

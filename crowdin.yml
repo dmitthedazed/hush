@@ -1,0 +1,12 @@
+# Crowdin: the source language is English in each module's res/values/strings.xml; translations come back as
+# res/values-<lang>/strings.xml next to it. The project id and token are repository secrets (docs/TRANSLATING.md).
+project_id_env: CROWDIN_PROJECT_ID
+api_token_env: CROWDIN_PERSONAL_TOKEN
+base_path: .
+preserve_hierarchy: true
+files:
+  - source: /**/src/main/res/values/strings.xml
+    translation: /**/src/main/res/values-%android_code%/%original_file_name%
+    ignore:
+      - /**/build/**
+      - /research/**

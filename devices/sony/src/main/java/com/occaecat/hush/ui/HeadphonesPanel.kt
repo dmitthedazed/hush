@@ -1,5 +1,7 @@
 package com.occaecat.hush.ui
 
+import androidx.compose.ui.res.stringResource
+import com.occaecat.hush.sony.R as Res
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -30,7 +32,7 @@ import com.occaecat.hush.Phase
 import com.occaecat.hush.sony.R
 
 /**
- * The quick panel ColorOS opens from My Devices and the control center, the way Melody does for OPPO earbuds:
+ * The quick panel the notification, the widgets and plugins open, the way a system earbud sheet looks:
  * a sheet over whatever was on screen with the headset, its battery and the noise modes.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -60,8 +62,8 @@ fun HeadphonesPanel(
                     Text(state.displayName, style = MaterialTheme.typography.titleLargeEmphasized)
                     Text(
                         when (state.phase) {
-                            Phase.CONNECTED -> listOfNotNull("Connected", state.codec?.label?.takeIf { it != "—" }).joinToString(" · ")
-                            else -> subtitleFor(state) ?: "Not connected"
+                            Phase.CONNECTED -> listOfNotNull(stringResource(Res.string.connected), state.codec?.label?.takeIf { it != "—" }).joinToString(" · ")
+                            else -> subtitleFor(state) ?: stringResource(Res.string.not_connected)
                         },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -76,11 +78,11 @@ fun HeadphonesPanel(
                 state.phase == Phase.CONNECTED && noiseUi != null -> NoiseControlCard(noise, noiseUi!!, Modifier.fillMaxWidth())
                 state.phase == Phase.CONNECTING || state.phase == Phase.RECONNECTING ->
                     LoadingIndicator(Modifier.padding(Space.l))
-                else -> FilledTonalButton(onClick = { vm.connectSaved() }) { Text("Connect") }
+                else -> FilledTonalButton(onClick = { vm.connectSaved() }) { Text(stringResource(Res.string.connect)) }
             }
             Spacer(Modifier.height(Space.s))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = onOpenApp) { Text("All settings") }
+                TextButton(onClick = onOpenApp) { Text(stringResource(Res.string.all_settings)) }
             }
             Spacer(Modifier.height(Space.s))
         }

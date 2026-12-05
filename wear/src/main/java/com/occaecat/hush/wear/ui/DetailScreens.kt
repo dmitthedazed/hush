@@ -1,5 +1,7 @@
 package com.occaecat.hush.wear.ui
 
+import androidx.compose.ui.res.stringResource
+import com.occaecat.hush.wear.R as Res
 import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -80,8 +82,8 @@ fun AmbientScreen(hub: HushHub) {
             value = level,
             onValueChange = ::set,
             valueProgression = range,
-            decreaseIcon = { Icon(Icons.Rounded.Remove, "Less ambient sound") },
-            increaseIcon = { Icon(Icons.Rounded.Add, "More ambient sound") },
+            decreaseIcon = { Icon(Icons.Rounded.Remove, stringResource(Res.string.less_ambient_sound)) },
+            increaseIcon = { Icon(Icons.Rounded.Add, stringResource(Res.string.more_ambient_sound)) },
             modifier = Modifier
                 .onRotaryScrollEvent {
                     rotary += it.verticalScrollPixels
@@ -97,7 +99,7 @@ fun AmbientScreen(hub: HushHub) {
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("$level", style = MaterialTheme.typography.displayLarge, color = MaterialTheme.colorScheme.primary)
-                Text("Ambient level", style = MaterialTheme.typography.labelMedium)
+                Text(stringResource(Res.string.ambient_level), style = MaterialTheme.typography.labelMedium)
             }
         }
         // Drawn over the Stepper on the left edge, always visible (the scaffold's scroll-indicator slot auto-hides).
@@ -121,7 +123,7 @@ fun EqualizerScreen(hub: HushHub) {
     val spec = rememberTransformationSpec()
     ScreenScaffold(scrollState = listState) { padding ->
         TransformingLazyColumn(state = listState, contentPadding = padding) {
-            item { ListHeader { Text("Equalizer") } }
+            item { ListHeader { Text(stringResource(Res.string.equalizer)) } }
             items(presets.size) { i ->
                 val p = presets[i]
                 RadioButton(
@@ -153,6 +155,16 @@ fun ConnectionScreen(hub: HushHub) {
         hub.refreshPhone()
     }
 
+    // Each choice with what it means right now.
+    val routes = listOf(
+        Triple(RoutePref.AUTO, stringResource(Res.string.route_auto), stringResource(Res.string.phone_when_near_else_watch)),
+        Triple(
+            RoutePref.PHONE, stringResource(Res.string.route_phone),
+            s.phoneName ?: stringResource(if (s.phoneReachable) Res.string.connected else Res.string.not_reachable),
+        ),
+        Triple(RoutePref.WATCH, stringResource(Res.string.route_watch), stringResource(Res.string.direct_bluetooth)),
+    )
+
     ScreenScaffold(
         scrollState = listState,
         edgeButton = {
@@ -160,17 +172,13 @@ fun ConnectionScreen(hub: HushHub) {
                 onClick = { hub.perform(Command.Disconnect) },
                 buttonSize = EdgeButtonSize.Small,
                 colors = ButtonDefaults.filledTonalButtonColors(),
-            ) { Icon(Icons.Rounded.LinkOff, "Disconnect") }
-            else EdgeButton(onClick = { hub.perform(Command.Connect) }, buttonSize = EdgeButtonSize.Small) { Text("Connect") }
+            ) { Icon(Icons.Rounded.LinkOff, stringResource(Res.string.disconnect)) }
+            else EdgeButton(onClick = { hub.perform(Command.Connect) }, buttonSize = EdgeButtonSize.Small) { Text(stringResource(Res.string.connect)) }
         },
     ) { padding ->
         TransformingLazyColumn(state = listState, contentPadding = padding) {
-            item { ListHeader { Text("Control from") } }
-            for ((pref, label, secondary) in listOf(
-                Triple(RoutePref.AUTO, "Auto", "Phone when near, else watch"),
-                Triple(RoutePref.PHONE, "Phone", s.phoneName ?: if (s.phoneReachable) "Connected" else "Not reachable"),
-                Triple(RoutePref.WATCH, "Watch", "Direct Bluetooth"),
-            )) item {
+            item { ListHeader { Text(stringResource(Res.string.control_from)) } }
+            for ((pref, label, secondary) in routes) item {
                 RadioButton(
                     selected = s.pref == pref,
                     onSelect = { hub.setPref(pref) },
@@ -181,30 +189,28 @@ fun ConnectionScreen(hub: HushHub) {
                 )
             }
 
-            item { ListHeader { Text("On this watch") } }
+            item { ListHeader { Text(stringResource(Res.string.on_this_watch)) } }
             if (!hub.hasBluetoothPermission()) item {
                 Button(
                     onClick = { permission.launch(Manifest.permission.BLUETOOTH_CONNECT) },
                     modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
                     transformation = SurfaceTransformation(spec),
-                    secondaryLabel = { Text("To use headphones without the phone") },
-                    label = { Text("Allow Bluetooth") },
+                    secondaryLabel = { Text(stringResource(Res.string.to_use_headphones_without_the_phone)) },
+                    label = { Text(stringResource(Res.string.allow_bluetooth)) },
                 )
             } else {
-                val sony = s.watchPaired.filter { it.looksSony }.ifEmpty { s.watchPaired }
-                if (sony.isEmpty()) item {
-                    Text(
-                        "Pair your headphones in the watch's Bluetooth settings to use them without the phone.",
+                if (s.watchUnits.isEmpty()) item {
+                    Text(stringResource(Res.string.pair_your_headphones_in_the_watch),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
                     )
                 }
-                for (d in sony) item {
+                for (d in s.watchUnits) item(key = d.key) {
                     RadioButton(
-                        selected = s.watchHeadset == d.address,
-                        onSelect = { hub.pickWatchHeadset(d.address) },
+                        selected = s.watchHeadset == d.key,
+                        onSelect = { hub.pickWatchHeadset(d.key) },
                         modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
                         transformation = SurfaceTransformation(spec),
                         icon = { Icon(Icons.Rounded.Headphones, null) },
@@ -218,7 +224,7 @@ fun ConnectionScreen(hub: HushHub) {
                         transformation = SurfaceTransformation(spec),
                         colors = ButtonDefaults.outlinedButtonColors(),
                         border = ButtonDefaults.outlinedButtonBorder(enabled = true),
-                        label = { Text("Forget on watch") },
+                        label = { Text(stringResource(Res.string.forget_on_watch)) },
                     )
                 }
             }

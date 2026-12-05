@@ -2,6 +2,8 @@
 
 package com.occaecat.hush.ui
 
+import androidx.compose.ui.res.stringResource
+import com.occaecat.hush.R as Res
 import android.Manifest
 import android.content.Intent
 import android.location.Geocoder
@@ -29,6 +31,7 @@ import androidx.compose.material.icons.outlined.BatteryChargingFull
 import androidx.compose.material.icons.outlined.Hearing
 import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.Map
+import androidx.compose.material.icons.outlined.TravelExplore
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -75,10 +78,10 @@ private fun hours(h: Double) = when {
 }
 
 /** Every registered device Insights knows, one per Insights key: the current one first. */
-private data class Tracked(val key: String, val profile: Insights.Profile, val name: String, val connected: Boolean, val controller: DeviceController)
+internal data class Tracked(val key: String, val profile: Insights.Profile, val name: String, val connected: Boolean, val controller: DeviceController)
 
 @Composable
-private fun trackedDevices(currentKey: String?): List<Tracked> {
+internal fun trackedDevices(currentKey: String?): List<Tracked> {
     val devices by DeviceModules.devices.collectAsState()
     val list = devices.mapNotNull { d ->
         key(d.key) {
@@ -91,42 +94,55 @@ private fun trackedDevices(currentKey: String?): List<Tracked> {
         .sortedByDescending { it.key == currentKey }
 }
 
-/** The Insights rows on the Device tab: this device's battery, the listener's hearing, and where every device is. */
+/** The weekly sound dose as a row; it opens the Hearing page. On the Activity tab, or under Insights without one. */
 @Composable
-fun InsightsSection(profile: Insights.Profile, live: Insights.Sample, modifier: Modifier, open: (String) -> Unit) {
+fun HearingRow(index: Int, count: Int, profileKey: String, open: () -> Unit) {
+    val all by Insights.all.collectAsState()
+    // Sums over a week of samples: only when the samples change, not on every battery or volume update.
+    val dose = remember(all) { Insights.weeklyDose(all) }
+    val mine = remember(all, profileKey) { Insights.weeklyDose((all[profileKey] ?: Insights.Snapshot()).days) }
+    val several = trackedDevices(profileKey).size > 1
+    ValueRow(index, count, Icons.Outlined.Hearing, stringResource(Res.string.hearing),
+        when {
+            all.values.all { it.days.isEmpty() } -> stringResource(Res.string.no_listening_recorded_yet)
+            several && mine > 0 && mine < dose -> stringResource(Res.string.this_week_of_the_safe_limit, pct(dose), pct(mine))
+            else -> stringResource(Res.string.this_week_of_the_safe_limit_2, pct(dose))
+        }, modifier = Modifier.sharedPage("insight:hearing"), onClick = open)
+}
+
+/**
+ * The Insights rows on the Device tab: this device's battery and where every device is, and the listener's hearing
+ * when there is no Activity tab to carry it ([hearing]).
+ */
+@Composable
+fun InsightsSection(profile: Insights.Profile, live: Insights.Sample, modifier: Modifier, hearing: Boolean = true, open: (String) -> Unit) {
     val all by Insights.all.collectAsState()
     val data = all[profile.key] ?: Insights.Snapshot()
     val connected = live.connected
     val level = live.battery?.takeIf { connected }
     val nc = live.nc
     val left = level?.let { it / Insights.drain(profile, nc, data.battery).percentPerHour }
-    val dose = Insights.weeklyDose(all)
-    val mine = Insights.weeklyDose(data.days)
     val tracked = trackedDevices(profile.key)
     val seen = data.lastSeen
     Column(modifier) {
-        SectionHeader("Insights", top = Space.s)
+        SectionHeader(stringResource(Res.string.insights), top = Space.s)
         SegmentedGroup {
             val b = if (profile.hasBattery) 1 else 0
-            val n = 2 + b
-            if (profile.hasBattery) ValueRow(0, n, Icons.Outlined.BatteryChargingFull, "Battery",
+            val h = if (hearing) 1 else 0
+            val n = 1 + b + h
+            if (profile.hasBattery) ValueRow(0, n, Icons.Outlined.BatteryChargingFull, stringResource(Res.string.battery),
                 when {
                     level != null && live.charging -> "$level% · charging"
                     level != null && left != null -> "$level% · about ${hours(left)} left"
-                    else -> data.battery.lastOrNull()?.let { "Last seen at ${it.level}%" } ?: "No data yet"
+                    else -> data.battery.lastOrNull()?.let { stringResource(Res.string.last_seen_at, it.level) } ?: stringResource(Res.string.no_data_yet)
                 }, modifier = Modifier.sharedPage("insight:battery")) { open("battery") }
-            ValueRow(b, n, Icons.Outlined.Hearing, "Hearing",
-                when {
-                    all.values.all { it.days.isEmpty() } -> "No listening recorded yet"
-                    tracked.size > 1 && mine > 0 && mine < dose -> "This week ${pct(dose)} of the safe limit · ${pct(mine)} on these"
-                    else -> "This week ${pct(dose)} of the safe limit"
-                }, modifier = Modifier.sharedPage("insight:hearing")) { open("hearing") }
-            ValueRow(b + 1, n, Icons.Outlined.LocationOn, if (tracked.size > 1) "Find my devices" else "Find my ${profile.noun}",
+            if (hearing) HearingRow(b, n, profile.key) { open("hearing") }
+            ValueRow(b + h, n, Icons.Outlined.LocationOn, if (tracked.size > 1) stringResource(Res.string.find_my_devices) else stringResource(Res.string.find_my, profile.noun),
                 when {
                     tracked.size > 1 -> "${tracked.count { it.connected }} of ${tracked.size} connected"
-                    connected -> "Connected now"
-                    seen != null -> "Last connected " + ago(seen.t)
-                    else -> "Not seen yet"
+                    connected -> stringResource(Res.string.hosts_connected_section)
+                    seen != null -> stringResource(Res.string.last_connected) + ago(seen.t)
+                    else -> stringResource(Res.string.not_seen_yet)
                 }, modifier = Modifier.sharedPage("insight:find")) { open("find") }
         }
     }
@@ -155,41 +171,35 @@ private fun BatteryPage(profile: Insights.Profile, live: Insights.Sample, onClos
     val drainNc = Insights.drain(profile, true, data.battery)
     val drainOff = Insights.drain(profile, false, data.battery)
     val level = live.battery?.takeIf { connected } ?: data.battery.lastOrNull()?.level
-    FullScreenPage("Battery", onClose) {
+    FullScreenPage(stringResource(Res.string.battery), onClose) {
         Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
             Column(Modifier.padding(Space.l)) {
                 Text(level?.let { "$it%" } ?: "—", style = MaterialTheme.typography.displayMedium)
                 val d = if (nc) drainNc else drainOff
                 Text(
                     when {
-                        live.charging && connected -> "Charging"
-                        level == null -> "Connect the ${profile.noun} to start measuring"
+                        live.charging && connected -> stringResource(Res.string.charging)
+                        level == null -> stringResource(Res.string.connect_the_to_start_measuring, profile.noun)
                         else -> "About ${hours(level / d.percentPerHour)} left with noise canceling ${if (nc) "on" else "off"}"
                     },
                     style = MaterialTheme.typography.titleMedium,
                 )
                 Text(
-                    if (d.measured) "Measured over ${hours(d.hoursMeasured)} of use" else "${profile.ratedBy} until Hush has measured 2 hours (${hours(d.hoursMeasured)} so far)",
+                    if (d.measured) stringResource(Res.string.measured_over_of_use, hours(d.hoursMeasured)) else stringResource(Res.string.until_hush_has_measured_2_hours, profile.ratedBy, hours(d.hoursMeasured)),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
-        SectionHeader("Last 48 hours")
+        SectionHeader(stringResource(Res.string.last_48_hours))
         BatteryChart(data.battery, Modifier.fillMaxWidth().height(160.dp))
-        SectionHeader("Drain")
+        SectionHeader(stringResource(Res.string.drain))
         SegmentedGroup {
-            InfoRow(0, 2, Icons.Outlined.BatteryChargingFull, "Noise canceling on",
-                "%.1f%% an hour · a full charge ≈ %s".format(drainNc.percentPerHour, hours(100 / drainNc.percentPerHour)) + if (drainNc.measured) "" else " (rated)")
-            InfoRow(1, 2, Icons.Outlined.BatteryChargingFull, "Ambient or off",
-                "%.1f%% an hour · a full charge ≈ %s".format(drainOff.percentPerHour, hours(100 / drainOff.percentPerHour)) + if (drainOff.measured) "" else " (rated)")
+            InfoRow(0, 2, Icons.Outlined.BatteryChargingFull, stringResource(Res.string.noise_canceling_on),
+                stringResource(Res.string.s_1f_an_hour_a_full_charge).format(drainNc.percentPerHour, hours(100 / drainNc.percentPerHour)) + if (drainNc.measured) "" else " (rated)")
+            InfoRow(1, 2, Icons.Outlined.BatteryChargingFull, stringResource(Res.string.ambient_or_off),
+                stringResource(Res.string.s_1f_an_hour_a_full_charge).format(drainOff.percentPerHour, hours(100 / drainOff.percentPerHour)) + if (drainOff.measured) "" else " (rated)")
         }
-        Text(
-            "The battery is the headphones' own, so listening on a laptop or another phone drains it too. Hush measures " +
-                "only while this phone stays connected: with “Connect to 2 devices” it keeps seeing the drain while the " +
-                "laptop plays; time spent with another device alone is skipped instead of being counted as idle.",
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = Space.s, vertical = Space.m),
-        )
+        Note(stringResource(Res.string.the_battery_is_the_headphones_own))
     }
 }
 
@@ -205,7 +215,7 @@ private fun BatteryChart(samples: List<Insights.BatterySample>, modifier: Modifi
     Surface(modifier, shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow) {
         if (points.size < 2) {
             Box(contentAlignment = Alignment.Center) {
-                Text("The chart fills in as you use the headphones", style = MaterialTheme.typography.bodyMedium,
+                Text(stringResource(Res.string.the_chart_fills_in_as_you), style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(Space.m))
             }
             return@Surface
@@ -241,14 +251,14 @@ private fun HearingPage(currentKey: String, onClose: () -> Unit) {
     val all by Insights.all.collectAsState()
     val tracked = trackedDevices(currentKey)
     val keys = (tracked.map { it.key } + all.filterValues { it.days.isNotEmpty() }.keys).distinct()
-    val names = keys.associateWith { k -> tracked.firstOrNull { it.key == k }?.name ?: "Removed device" }
+    val names = keys.associateWith { k -> tracked.firstOrNull { it.key == k }?.name ?: stringResource(Res.string.removed_device) }
     val palette = seriesColors()
     val color = keys.withIndex().associate { (i, k) -> k to palette[i.coerceAtMost(palette.lastIndex)] }
     val dose = Insights.weeklyDose(all)
     val today = LocalDate.now()
     val week = (6 downTo 0).map { today.minusDays(it.toLong()) }
     fun day(k: String, d: LocalDate) = all[k]?.days?.firstOrNull { it.date == d }
-    FullScreenPage("Hearing", onClose) {
+    FullScreenPage(stringResource(Res.string.hearing), onClose) {
         Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
             Row(Modifier.padding(Space.l), verticalAlignment = Alignment.CenterVertically) {
                 Box(contentAlignment = Alignment.Center) {
@@ -260,18 +270,18 @@ private fun HearingPage(currentKey: String, onClose: () -> Unit) {
                 Column {
                     Text(
                         when {
-                            dose < 0.5 -> "Well within the safe limit"
-                            dose < 1 -> "Getting close to the limit"
-                            else -> "Over the weekly limit"
+                            dose < 0.5 -> stringResource(Res.string.well_within_the_safe_limit)
+                            dose < 1 -> stringResource(Res.string.getting_close_to_the_limit)
+                            else -> stringResource(Res.string.over_the_weekly_limit)
                         },
                         style = MaterialTheme.typography.titleLargeEmphasized,
                     )
-                    Text(if (keys.size > 1) "Sound dose of the last 7 days, all devices" else "Sound dose of the last 7 days",
+                    Text(if (keys.size > 1) stringResource(Res.string.sound_dose_of_the_last_7_2) else stringResource(Res.string.sound_dose_of_the_last_7),
                         style = MaterialTheme.typography.bodyMedium)
                 }
             }
         }
-        SectionHeader("This week")
+        SectionHeader(stringResource(Res.string.this_week))
         Surface(Modifier.fillMaxWidth().height(170.dp), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow) {
             Row(Modifier.padding(Space.m), horizontalArrangement = Arrangement.spacedBy(Space.s), verticalAlignment = Alignment.Bottom) {
                 val max = week.maxOf { d -> keys.sumOf { day(it, d)?.dose ?: 0.0 } }.coerceAtLeast(1.0 / 7)
@@ -295,7 +305,7 @@ private fun HearingPage(currentKey: String, onClose: () -> Unit) {
             }
         }
         if (keys.isNotEmpty()) {
-            SectionHeader(if (keys.size > 1) "By device" else "Listening")
+            SectionHeader(if (keys.size > 1) "By device" else stringResource(Res.string.listening))
             SegmentedGroup {
                 keys.forEachIndexed { i, k ->
                     val days = all[k]?.days.orEmpty().filter { !it.date.isBefore(week.first()) }
@@ -304,27 +314,21 @@ private fun HearingPage(currentKey: String, onClose: () -> Unit) {
                     val avg = days.sumOf { it.volumeSum }.takeIf { minutes > 0 }?.let { (it.toDouble() / minutes).roundToInt() }
                     val steps = tracked.firstOrNull { it.key == k }?.controller?.state?.value?.volumeSteps?.coerceAtLeast(2) ?: 31
                     DeviceShareRow(i, keys.size, color.getValue(k), names.getValue(k),
-                        if (minutes == 0) "Nothing this week"
+                        if (minutes == 0) stringResource(Res.string.nothing_this_week)
                         else listOfNotNull(
                             hours(minutes / 60.0),
-                            "${pct(Insights.weeklyDose(days))} of the limit",
+                            stringResource(Res.string.of_the_limit, pct(Insights.weeklyDose(days))),
                             if (avg != null && profile != null) "≈ ${Insights.estimatedDb(profile, avg, steps).roundToInt()} dB" else null,
                         ).joinToString(" · "))
                 }
             }
         }
         val todayMinutes = keys.sumOf { day(it, today)?.minutes ?: 0 }
-        SectionHeader("Today")
+        SectionHeader(stringResource(Res.string.today))
         SegmentedGroup {
-            InfoRow(0, 1, Icons.Outlined.Hearing, "Listening time", if (todayMinutes > 0) hours(todayMinutes / 60.0) else "None yet")
+            InfoRow(0, 1, Icons.Outlined.Hearing, stringResource(Res.string.listening_time), if (todayMinutes > 0) hours(todayMinutes / 60.0) else stringResource(Res.string.none_yet_2))
         }
-        Text(
-            "WHO's guideline is 80 dB for 40 hours a week; every 3 dB louder halves the safe time. Hush estimates the level " +
-                "from each device's volume while music plays and adds the devices up, since it's the same ears; a minute " +
-                "goes to the device that was playing, never to two. Treat it as a guide, not a measurement.",
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = Space.s, vertical = Space.m),
-        )
+        Note(stringResource(Res.string.who_s_guideline_is_80_db))
     }
 }
 
@@ -355,26 +359,21 @@ private fun FindPage(currentKey: String, onClose: () -> Unit) {
     val hasLoc = remember(permTick) { Insights.hasLocation(context) }
     val hasBg = remember(permTick) { Insights.hasBackgroundLocation(context) }
     val single = tracked.singleOrNull()
-    FullScreenPage(single?.let { "Find my ${it.profile.noun}" } ?: "Find my devices", onClose) {
+    FullScreenPage(single?.let { stringResource(Res.string.find_my, it.profile.noun) } ?: stringResource(Res.string.find_my_devices), onClose) {
         Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
             tracked.forEach { t -> FindCard(t, all[t.key]?.lastSeen) }
         }
-        SectionHeader("How it works")
-        Text(
-            "When a device disconnects from this phone (or is unplugged), Hush notes the time and, if allowed, where the " +
-                "phone was. It's the last place they were together — usually where it was left.",
-            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = Space.s),
-        )
+        SectionHeader(stringResource(Res.string.how_it_works))
+        Note(stringResource(Res.string.when_a_device_disconnects_from_this), lead = true)
         if (!hasLoc || !hasBg) {
             Spacer(Modifier.height(Space.m))
             Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.secondaryContainer) {
                 Column(Modifier.padding(Space.m)) {
-                    Text(if (!hasLoc) "Location is off for Hush" else "Allow location all the time",
+                    Text(if (!hasLoc) stringResource(Res.string.location_is_off_for_hush) else stringResource(Res.string.allow_location_all_the_time),
                         style = MaterialTheme.typography.titleMedium)
                     Text(
-                        if (!hasLoc) "Without it Hush can only remember when, not where."
-                        else "Disconnects usually happen with the screen off; Android only shares the location then with “Allow all the time”.",
+                        if (!hasLoc) stringResource(Res.string.without_it_hush_can_only_remember)
+                        else stringResource(Res.string.disconnects_usually_happen_with_the_screen),
                         style = MaterialTheme.typography.bodyMedium,
                     )
                     Spacer(Modifier.height(Space.s))
@@ -382,7 +381,7 @@ private fun FindPage(currentKey: String, onClose: () -> Unit) {
                         if (!hasLoc) ask.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
                         else context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))
                             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                    }) { Text(if (!hasLoc) "Allow location" else "Open settings") }
+                    }) { Text(if (!hasLoc) stringResource(Res.string.allow_location) else stringResource(Res.string.open_settings)) }
                 }
             }
         }
@@ -411,9 +410,9 @@ private fun FindCard(t: Tracked, seen: Insights.LastSeen?) {
                     Text(t.name, style = MaterialTheme.typography.titleMediumEmphasized)
                     Text(
                         when {
-                            connected -> "Connected to this phone"
-                            seen != null -> "Last connected " + ago(seen.t)
-                            else -> "Hush hasn't seen it disconnect yet"
+                            connected -> stringResource(Res.string.connected_to_this_phone)
+                            seen != null -> stringResource(Res.string.last_connected) + ago(seen.t)
+                            else -> stringResource(Res.string.hush_hasn_t_seen_it_disconnect)
                         },
                         style = MaterialTheme.typography.bodyMedium,
                     )
@@ -424,17 +423,25 @@ private fun FindCard(t: Tracked, seen: Insights.LastSeen?) {
                 Text(DateUtils.formatDateTime(context, seen.t, DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_WEEKDAY),
                     style = MaterialTheme.typography.bodySmall)
                 Text(
-                    address ?: seen.lat?.let { "%.5f, %.5f".format(seen.lat, seen.lng) } ?: "No location was available at the time",
+                    address ?: seen.lat?.let { "%.5f, %.5f".format(seen.lat, seen.lng) } ?: stringResource(Res.string.no_location_was_available_at_the),
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                seen.accuracy?.let { Text("Within about ${it.roundToInt()} m", style = MaterialTheme.typography.bodySmall) }
+                seen.accuracy?.let { Text(stringResource(Res.string.within_about, com.occaecat.hush.settings.AppSettings.distance(it)), style = MaterialTheme.typography.bodySmall) }
                 if (seen.lat != null) {
                     Spacer(Modifier.height(Space.s))
                     FilledTonalButton(onClick = {
                         val label = Uri.encode(t.name)
                         val uri = Uri.parse("geo:${seen.lat},${seen.lng}?q=${seen.lat},${seen.lng}($label)")
                         runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-                    }) { Icon(Icons.Outlined.Map, null, Modifier.size(18.dp)); Spacer(Modifier.width(Space.s)); Text("Open in Maps") }
+                    }) { Icon(Icons.Outlined.Map, null, Modifier.size(18.dp)); Spacer(Modifier.width(Space.s)); Text(stringResource(Res.string.open_in_maps)) }
+                }
+            }
+            if (t.controller.findHub) {
+                Spacer(Modifier.height(Space.s))
+                Text(stringResource(Res.string.find_hub_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(Space.xs))
+                FilledTonalButton(onClick = { runCatching { context.startActivity(com.occaecat.hush.features.FindHub.intent(context)) } }) {
+                    Icon(Icons.Outlined.TravelExplore, null, Modifier.size(18.dp)); Spacer(Modifier.width(Space.s)); Text(stringResource(Res.string.find_hub_open))
                 }
             }
         }

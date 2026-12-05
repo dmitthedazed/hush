@@ -120,6 +120,13 @@ object JabraModule : DeviceModule {
         if (selected == address) { selected = null; live.value = emptyList() }
     }
 
+    override fun release() {
+        // No selected unit: the ACL receiver then reconnects nothing.
+        selected = null
+        controllers.values.forEach { it.disconnect() }
+        live.value = emptyList()
+    }
+
     override fun hasDemo(model: Model) = true
 
     override fun demoController(device: Device): DeviceController {

@@ -170,6 +170,10 @@ data class HeadphonesState(
     /** The headset's own paired-source list (multipoint management); null when unsupported or not read yet. */
     val peers: List<PeerDevice>? = null,
     val peerPlayback: Int = 0,
+    /** PERIPHERAL capability: how many sources the headset remembers and how many it connects at once. */
+    val peerLimits: Pair<Int, Int>? = null,
+    /** This phone's Bluetooth name: the only way to find it in [peers], Android hides its own address. */
+    val phoneName: String? = null,
     val pairingMode: Boolean = false,
     /** PLAYBACK_CONTROLLER: the headset's volume (0 until [volumeSteps]-1) and what the source is playing. */
     val volume: Int? = null,
@@ -196,13 +200,27 @@ data class HeadphonesState(
     /** The level of a flat EQ band: 10 of 0..20 on 6-band models, 6 of 0..12 on 10-band v2 ones (WF-LC900). */
     val eqFlat: Int get() = eqCaps?.levelSteps?.takeIf { it > 1 }?.let { (it - 1) / 2 } ?: HeadphonesController.EQ_FLAT
 
+    /**
+     * Whether the session is worth a foreground service: while it is up or coming up, and while Hush stepped back
+     * for another source and waits to take the controls again. A session that simply failed (headphones switched
+     * off, out of range) needs none: the next Bluetooth connection wakes the app.
+     */
+    val needsForeground: Boolean get() = when (phase) {
+        Phase.CONNECTING, Phase.CONNECTED, Phase.RECONNECTING -> true
+        Phase.FAILED -> elsewhere != null
+        else -> false
+    }
+
+    /** Whether [peer] is the phone Hush runs on, by Bluetooth name (its own address is hidden from apps). */
+    fun isThisPhone(peer: PeerDevice): Boolean = phoneName != null && peer.name == phoneName
+
     /** True wireless: the headset reports earbuds rather than one battery. */
     val trueWireless get() = has(FunctionType.LEFT_RIGHT_BATTERY_LEVEL)
 }
 
 /**
  * Owns the headset session for the whole process. On the phone the app UI, the foreground service, the quick
- * settings tile and the ColorOS device card all drive this one connection; on the watch it is the standalone
+ * settings tile, the widgets and plugins all drive this one connection; on the watch it is the standalone
  * route. Platform side effects subscribe to [state] from outside (PhoneIntegrations, the wear hub).
  */
 class HeadphonesController internal constructor(
@@ -255,7 +273,7 @@ class HeadphonesController internal constructor(
             a2dp.connected.collect { up ->
                 val st = _state.value
                 val idle = st.phase == Phase.FAILED || st.phase == Phase.IDLE
-                if (autoReconnect && idle && st.address != null && st.address in up && hasBluetoothPermission()) connect(st.address)
+                if (mayReopen() && idle && st.address != null && st.address in up && hasBluetoothPermission()) open(st.address)
             }
         }
         // Stepped back for another source: take the controls back once music plays on this phone.
@@ -263,7 +281,7 @@ class HeadphonesController internal constructor(
             audio.registerAudioPlaybackCallback(object : android.media.AudioManager.AudioPlaybackCallback() {
                 override fun onPlaybackConfigChanged(configs: MutableList<android.media.AudioPlaybackConfiguration>?) {
                     val st = _state.value
-                    if (autoReconnect && st.elsewhere != null && st.phase == Phase.FAILED && musicActive()) takeControl()
+                    if (mayReopen() && st.elsewhere != null && st.phase == Phase.FAILED && musicActive()) st.address?.let(::open)
                 }
             }, android.os.Handler(android.os.Looper.getMainLooper()))
         }
@@ -299,9 +317,28 @@ class HeadphonesController internal constructor(
         }
     }
 
+    /**
+     * Set by [release]: the user gave the control channel away (the Disconnect button, "Close the app completely"),
+     * so nothing reopens it behind their back. Any connect they ask for clears it.
+     */
+    @Volatile var released = false
+        private set
+
+    /** Whether the background may open a session by itself (the audio link came back, music started here). */
+    private fun mayReopen() = autoReconnect && !released && backgroundAllowed()
+
     fun autoConnect() {
         val addr = _state.value.address ?: return
         if (_state.value.phase == Phase.IDLE) connect(addr)
+    }
+
+    /**
+     * Lets go of the control channel and keeps away from it, so another controlling app (Sound Connect, a laptop
+     * client) can take it. Unlike [disconnect], the audio link coming back does not reconnect.
+     */
+    fun release() {
+        released = true
+        disconnect()
     }
 
     /** Platform hooks run when the user explicitly picks a headset (the phone brings back its My Devices card). */
@@ -332,19 +369,33 @@ class HeadphonesController internal constructor(
     private fun hasBluetoothPermission() =
         app.checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
 
-    @SuppressLint("MissingPermission")
+    /** A connect somebody asked for: it also ends a [release]. */
     fun connect(address: String) {
+        released = false
+        open(address)
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun open(address: String) {
         if (demo != null) return
         disconnect()
-        val device = adapter?.getRemoteDevice(address) ?: return
-        start(address, device.alias ?: device.name, BluetoothMdrLink(device, scope))
+        // Reached from callbacks too (audio playback, A2DP), where a revoked permission must not crash the process.
+        if (!hasBluetoothPermission()) {
+            _state.update { it.copy(phase = Phase.FAILED, error = "Hush needs the Nearby devices permission to reach the headphones") }
+            return
+        }
+        val device = runCatching { adapter?.getRemoteDevice(address) }.getOrNull() ?: return
+        start(address, runCatching { device.alias ?: device.name }.getOrNull(), BluetoothMdrLink(device, scope))
     }
 
     /** Starts a session over [link]; tests pass a simulated headset. */
     internal fun start(address: String, name: String?, link: MdrLink) {
         prefs.edit().putString("address", address).apply()
         sessionLog.clear()
-        _state.value = HeadphonesState(phase = Phase.CONNECTING, paired = _state.value.paired, address = address, deviceName = name)
+        _state.value = HeadphonesState(
+            phase = Phase.CONNECTING, paired = _state.value.paired, address = address, deviceName = name,
+            phoneName = runCatching { @SuppressLint("MissingPermission") val n = adapter?.name; n }.getOrNull(),
+        )
         sessionJob = scope.launch { runSession(address, link) }
     }
 
@@ -535,10 +586,7 @@ class HeadphonesController internal constructor(
 
     /** The other connected source from the headset's list (this phone is matched by its Bluetooth name). */
     @SuppressLint("MissingPermission")
-    private fun otherSource(): String? {
-        val me = runCatching { adapter?.name }.getOrNull()
-        return _state.value.peers?.firstOrNull { it.connected && it.name != me }?.name
-    }
+    private fun otherSource(): String? = _state.value.let { s -> s.peers?.firstOrNull { it.connected && !s.isThisPhone(it) }?.name }
 
     /** Take the control channel back from another source (the "Take control" button). */
     fun takeControl() {
@@ -711,7 +759,8 @@ class HeadphonesController internal constructor(
                 e.version != 0 -> s.copy(protocolVersion = e.version, protocolV2 = true)
                 else -> s
             }
-            is MdrEvent.PeerCaps, is MdrEvent.CapabilityInfo, is MdrEvent.BluetoothInfo, is MdrEvent.Ignored, is MdrEvent.Unknown -> s
+            is MdrEvent.PeerCaps -> s.copy(peerLimits = e.maxPaired to e.maxConnected)
+            is MdrEvent.CapabilityInfo, is MdrEvent.BluetoothInfo, is MdrEvent.Ignored, is MdrEvent.Unknown -> s
             is MdrEvent.Several -> e.events.fold(s, ::reduce)
         }
 
@@ -963,8 +1012,12 @@ class HeadphonesController internal constructor(
     fun clearPeerResult() = _state.update { it.copy(peerResult = null) }
 
     private fun peer(action: Int, address: String) {
-        // Dropping the phone's own link is a reconnect, not a failure.
-        if (action != 1 && address.equals(_state.value.address, ignoreCase = true)) expectReconnectUntil = System.currentTimeMillis() + 15_000
+        // Dropping the phone's own link is a reconnect, not a failure. (The phone is found by name: comparing with
+        // the headset's address, as this did before, never matched.)
+        val s = _state.value
+        if (action != 1 && s.peers?.any { it.address.equals(address, ignoreCase = true) && s.isThisPhone(it) } == true) {
+            expectReconnectUntil = System.currentTimeMillis() + 15_000
+        }
         fire(proto.peerAction(action, address))
         scope.launch { delay(1_500); sendQuietly(proto.readPeers()) }
     }
@@ -1055,6 +1108,12 @@ class HeadphonesController internal constructor(
 
     companion object {
         @Volatile private var instance: HeadphonesController? = null
+
+        /**
+         * Asked before the background opens a session by itself. The phone app answers false after "Close the app
+         * completely", until Hush is opened again.
+         */
+        @Volatile var backgroundAllowed: () -> Boolean = { true }
 
         /** A headset that isn't there, starting from [state] (see the constructor's `demo`). */
         fun demo(context: Context, state: HeadphonesState) = HeadphonesController(context.applicationContext as Application, state.copy(demo = true))

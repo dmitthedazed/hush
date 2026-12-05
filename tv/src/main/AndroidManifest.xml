@@ -4,7 +4,8 @@
     <!-- TV-only build: required leanback keeps it off phones on Play; no touchscreen per the TV app quality rules. -->
     <uses-feature android:name="android.software.leanback" android:required="true" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
-    <uses-feature android:name="android.hardware.bluetooth" android:required="true" />
+    <!-- Not required: Play would hide the app from TVs that declare no Bluetooth; the app says so when there is none. -->
+    <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
 
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
 
@@ -16,6 +17,7 @@
     </queries>
 
     <application
+        android:name=".HushTvApp"
         android:allowBackup="true"
         android:banner="@drawable/banner"
         android:icon="@mipmap/ic_launcher"

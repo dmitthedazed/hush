@@ -70,7 +70,7 @@ Got Sony headphones on MDR v2, or something else? Try Hush and [report how it we
 
 ## Everywhere
 
-Home-screen widgets, a Quick Settings tile, a live notification with mode buttons, a **Wear OS** app with tiles, **Android TV**, and layouts for foldables and tablets. On ColorOS, an optional Xposed module adds Hush to My Devices, the Bluetooth settings and Fluid Cloud.
+Home-screen widgets, a Quick Settings tile, a live notification with mode buttons, a **Wear OS** app with tiles, **Android TV**, and layouts for foldables and tablets. On ColorOS, an optional plugin (a separate APK with an Xposed module) adds Hush to My Devices, the Bluetooth settings and the quick connect card; see [docs/PLUGINS.md](docs/PLUGINS.md).
 
 <p align="center">
   <img src="docs/screenshots/tv/listen.png" width="32%" alt="Android TV: Listen">

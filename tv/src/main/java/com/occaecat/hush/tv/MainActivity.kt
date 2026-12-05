@@ -17,39 +17,31 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.occaecat.hush.HeadphonesController
-import com.occaecat.hush.Phase
 import com.occaecat.hush.tv.ui.DevicePickerScreen
-import com.occaecat.hush.tv.ui.HeadsetAlertDialog
 import com.occaecat.hush.tv.ui.HushTvShell
 import com.occaecat.hush.tv.ui.HushTvTheme
 import com.occaecat.hush.tv.ui.PermissionScreen
-import com.occaecat.hush.ui.demoState
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Debug builds: `am start -n com.occaecat.hush/.tv.MainActivity --ez demo true` shows a connected XM4
-        // without hardware, for checking the layout on the TV emulator.
-        val demo = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0 &&
-            intent.getBooleanExtra("demo", false)
+        // Debug builds: `am start -n com.occaecat.hush/.tv.MainActivity --ez demo true [--es model "Elite 10"]` shows
+        // a connected demo of any brand without hardware, for checking the layout on the TV emulator.
+        val demo = if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0 && intent.getBooleanExtra("demo", false)) {
+            TvDevices.demo(intent.getStringExtra("model"))
+        } else null
         setContent {
             HushTvTheme {
-                if (demo) {
-                    val context = LocalContext.current
-                    HushTvShell(state = demoState, vm = remember { HeadphonesController.get(context) })
-                } else {
-                    HushTvApp()
-                }
+                if (demo != null) HushTvShell(demo.first, demo.second, onSwitch = ::finish, onForget = ::finish)
+                else TvRoot()
             }
         }
     }
 }
 
 @Composable
-private fun HushTvApp() {
+private fun TvRoot() {
     val context = LocalContext.current
-    val vm = remember { HeadphonesController.get(context) }
     var granted by remember {
         mutableStateOf(
             ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) ==
@@ -63,17 +55,21 @@ private fun HushTvApp() {
         return
     }
 
-    LaunchedEffect(Unit) {
-        vm.refreshPaired()
-        vm.autoConnect()
-    }
-    val state by vm.state.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { TvDevices.resume(context) }
+    val devices by TvDevices.devices.collectAsStateWithLifecycle()
+    val found by TvDevices.found.collectAsStateWithLifecycle()
+    val selected by TvDevices.selected.collectAsStateWithLifecycle()
 
-    state.alert?.let { (type, actionType) -> HeadsetAlertDialog(type, actionType, vm::answerAlert) }
-
-    if (state.address == null || state.phase == Phase.IDLE) {
-        DevicePickerScreen(state = state, onRefresh = vm::refreshPaired, onPick = vm::pick)
+    val device = devices.firstOrNull { it.key == selected }
+    if (device == null) {
+        DevicePickerScreen(
+            devices = devices, found = found, brandOf = { TvDevices.module(it).brand },
+            onRefresh = { TvDevices.scan(context) }, onOpen = TvDevices::select, onAdd = TvDevices::select,
+        )
     } else {
-        HushTvShell(state = state, vm = vm)
+        HushTvShell(
+            device, remember(device.key) { TvDevices.controller(device) },
+            onSwitch = TvDevices::leave, onForget = { TvDevices.forget(device) },
+        )
     }
 }

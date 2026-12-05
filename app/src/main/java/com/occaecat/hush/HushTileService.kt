@@ -21,7 +21,7 @@ class HushTileService : TileService() {
 
     override fun onClick() {
         val c = controller ?: return
-        if (c.state.value.connected) c.quick?.cycleMode() else c.reconnect()
+        if (c.state.value.connected) c.quick?.cycleMode() else { AppExit.reopened(); c.reconnect() }
         render()
     }
 

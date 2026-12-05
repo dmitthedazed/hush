@@ -50,6 +50,11 @@ class HushService : Service() {
             // connectedDevice needs BLUETOOTH_CONNECT granted.
             stopSelf()
             return
+        } catch (e: IllegalStateException) {
+            // Restarted in the background (START_STICKY after the process died) without a start exemption.
+            Log.w(TAG, "could not enter the foreground", e)
+            stopSelf()
+            return
         }
         scope.launch {
             controller.state.map(::CardSnapshot).distinctUntilChanged().collect { nm.notify(ID, build(it)) }
@@ -131,6 +136,9 @@ class HushService : Service() {
         }
 
         fun start(context: Context) {
+            // Without the permission the service could not enter the foreground, and a started foreground service
+            // that never does takes the process down.
+            if (context.checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT) != android.content.pm.PackageManager.PERMISSION_GRANTED) return
             try {
                 context.startForegroundService(Intent(context, HushService::class.java))
             } catch (e: ForegroundServiceStartNotAllowedException) {

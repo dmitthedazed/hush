@@ -2,6 +2,8 @@
 
 package com.occaecat.hush.ui
 
+import androidx.compose.ui.res.stringResource
+import com.occaecat.hush.R as Res
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -90,15 +92,15 @@ fun AutomationSection(key: String, c: DeviceController, modifier: Modifier, open
     val inputs by SoundAutomation.inputs.collectAsState()
     val d = SceneStore.device(config, key, c)
     Column(modifier) {
-        SectionHeader("Automation", top = Space.s)
+        SectionHeader(stringResource(Res.string.automation), top = Space.s)
         SegmentedGroup {
-            ValueRow(0, 2, Icons.AutoMirrored.Outlined.DirectionsWalk, "Adaptive Sound Control",
-                if (!d.ascEnabled) "Off" else inputs.activity?.let { "On · ${it.label}" } ?: "On",
+            ValueRow(0, 2, Icons.AutoMirrored.Outlined.DirectionsWalk, stringResource(Res.string.adaptive_sound_control),
+                if (!d.ascEnabled) stringResource(Res.string.plugin_status_off) else inputs.activity?.let { "On · ${it.label}" } ?: "On",
                 modifier = Modifier.sharedPage("automation:asc")) { open("asc") }
-            ValueRow(1, 2, Icons.Outlined.Apps, "App profiles",
+            ValueRow(1, 2, Icons.Outlined.Apps, stringResource(Res.string.app_profiles),
                 when {
-                    !d.appsEnabled -> "Off"
-                    d.apps.isEmpty() -> "On · no apps yet"
+                    !d.appsEnabled -> stringResource(Res.string.plugin_status_off)
+                    d.apps.isEmpty() -> stringResource(Res.string.on_no_apps_yet)
                     else -> "On · ${d.apps.size} app" + if (d.apps.size > 1) "s" else ""
                 }, modifier = Modifier.sharedPage("automation:apps")) { open("apps") }
         }
@@ -129,27 +131,12 @@ private fun NameDialog(title: String, initial: String, confirm: String, onDone: 
         onDismissRequest = { onDone(null) },
         title = { Text(title) },
         text = {
-            OutlinedTextField(text, { text = it.take(40) }, singleLine = true, label = { Text("Name") },
+            OutlinedTextField(text, { text = it.take(40) }, singleLine = true, label = { Text(stringResource(Res.string.name)) },
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done))
         },
         confirmButton = { TextButton(onClick = { onDone(text) }, enabled = text.isNotBlank()) { Text(confirm) } },
-        dismissButton = { TextButton(onClick = { onDone(null) }) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = { onDone(null) }) { Text(stringResource(Res.string.cancel_2)) } },
     )
-}
-
-/** A switch card at the top of an automation page. */
-@Composable
-private fun HeaderSwitch(title: String, text: String, on: Boolean, onChange: (Boolean) -> Unit) {
-    Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-        Row(Modifier.padding(Space.m), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.titleMedium)
-                Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Spacer(Modifier.width(Space.m))
-            Switch(on, onChange)
-        }
-    }
 }
 
 @Composable
@@ -198,9 +185,8 @@ fun AdaptiveSoundPage(key: String, name: String, c: DeviceController, onClose: (
     var locating by remember { mutableStateOf(false) }
     var locateError by remember { mutableStateOf<String?>(null) }
 
-    FullScreenPage("Adaptive Sound Control", onClose) {
-        HeaderSwitch("Adaptive Sound Control",
-            "Switches $name's sound when you start walking, running or riding, and at your places.", d.ascEnabled) { on ->
+    FullScreenPage(stringResource(Res.string.adaptive_sound_control), onClose) {
+        MainSwitch(stringResource(Res.string.asc_switches_sound, name), d.ascEnabled) { on ->
             SceneStore.updateDevice(key, c) { it.copy(ascEnabled = on) }
             if (on && !activityOk) askActivity.launch(Manifest.permission.ACTIVITY_RECOGNITION)
         }
@@ -210,20 +196,20 @@ fun AdaptiveSoundPage(key: String, name: String, c: DeviceController, onClose: (
                 config.places.filter { it.id in inputs.inside }.joinToString { it.name }.ifEmpty { null },
             ).joinToString(" · ")
             Text(
-                if (now.isEmpty()) "Waiting for the first activity update…" else "Now: $now → ${describe(SoundAutomation.resolve(d, inputs, config.places).first, c)}",
+                if (now.isEmpty()) stringResource(Res.string.waiting_for_the_first_activity_update) else stringResource(Res.string.now, now, describe(SoundAutomation.resolve(d, inputs, config.places).first, c)),
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.padding(start = Space.s, top = Space.s),
+                modifier = Modifier.padding(start = Space.m, top = Space.s),
             )
         }
         if (d.ascEnabled && !activityOk) {
             Spacer(Modifier.height(Space.m))
-            NoticeCard(Icons.AutoMirrored.Filled.DirectionsWalk, "Physical activity access",
-                "Needed to tell staying, walking, running and riding apart.", "Allow") {
+            NoticeCard(Icons.AutoMirrored.Filled.DirectionsWalk, stringResource(Res.string.physical_activity_access),
+                stringResource(Res.string.needed_to_tell_staying_walking_running), stringResource(Res.string.allow)) {
                 askActivity.launch(Manifest.permission.ACTIVITY_RECOGNITION)
             }
         }
 
-        SectionHeader("Activities")
+        SectionHeader(stringResource(Res.string.activities))
         SegmentedGroup {
             Activity.entries.forEachIndexed { i, a ->
                 RuleRow(i, Activity.entries.size, inputs.activity == a && d.ascEnabled, { LeadIcon(activityIcons.getValue(a)) },
@@ -231,11 +217,11 @@ fun AdaptiveSoundPage(key: String, name: String, c: DeviceController, onClose: (
             }
         }
 
-        SectionHeader("My Places")
+        SectionHeader(stringResource(Res.string.my_places))
         if (config.places.isNotEmpty() && (!locationOk || !backgroundOk)) {
-            NoticeCard(Icons.Outlined.Place, "Location all the time",
-                "Places only switch the sound if Hush may use your location in the background. Android asks for it in Settings.",
-                "Allow") {
+            NoticeCard(Icons.Outlined.Place, stringResource(Res.string.location_all_the_time),
+                stringResource(Res.string.places_only_switch_the_sound_if),
+                stringResource(Res.string.allow)) {
                 if (!locationOk) askLocation.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
                 else askBackground.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
             }
@@ -244,7 +230,7 @@ fun AdaptiveSoundPage(key: String, name: String, c: DeviceController, onClose: (
         if (config.places.isNotEmpty()) SegmentedGroup {
             config.places.forEachIndexed { i, p ->
                 RuleRow(i, config.places.size, p.id in inputs.inside && d.ascEnabled, { LeadIcon(Icons.Outlined.Place) },
-                    p.name, describe(d.places[p.id] ?: SceneAction(), c) + " · ${p.radius.roundToInt()} m") { editingPlace = p }
+                    p.name, describe(d.places[p.id] ?: SceneAction(), c) + " · " + com.occaecat.hush.settings.AppSettings.distance(p.radius)) { editingPlace = p }
             }
         }
         Spacer(Modifier.height(Space.s))
@@ -257,16 +243,10 @@ fun AdaptiveSoundPage(key: String, name: String, c: DeviceController, onClose: (
         ) {
             if (locating) LoadingIndicator(Modifier.size(24.dp)) else Icon(Icons.Filled.Add, null)
             Spacer(Modifier.width(Space.s))
-            Text("Add current location")
+            Text(stringResource(Res.string.add_current_location))
         }
-        locateError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(Space.s)) }
-        Text(
-            "Places are shared by all your devices; what each one does there is set per device. Place settings win over " +
-                "activity settings; an app profile wins over both.",
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(Space.s),
-        )
-        Spacer(Modifier.height(Space.l))
+        locateError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = Space.m, vertical = Space.s)) }
+        Note(stringResource(Res.string.places_are_shared_by_all_your))
     }
 
     editing?.let { a ->
@@ -288,7 +268,7 @@ fun AdaptiveSoundPage(key: String, name: String, c: DeviceController, onClose: (
             editingPlace = null
         }
     }
-    if (adding) NameDialog("Name this place", "Home", "Add") { placeName ->
+    if (adding) NameDialog(stringResource(Res.string.name_this_place), stringResource(Res.string.home), stringResource(Res.string.add)) { placeName ->
         adding = false
         if (placeName == null) return@NameDialog
         locating = true
@@ -344,32 +324,28 @@ fun AppProfilesPage(key: String, name: String, c: DeviceController, onClose: () 
     var picking by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<AppRule?>(null) }
 
-    FullScreenPage("App profiles", onClose) {
-        HeaderSwitch("App profiles", "While an app plays, $name uses its own sound. When it stops, the EQ goes back.", d.appsEnabled) { on ->
+    FullScreenPage(stringResource(Res.string.app_profiles), onClose) {
+        MainSwitch(stringResource(Res.string.while_an_app_plays_uses_its, name), d.appsEnabled) { on ->
             SceneStore.updateDevice(key, c) { it.copy(appsEnabled = on) }
         }
         if (!access) {
             Spacer(Modifier.height(Space.m))
-            NoticeCard(Icons.Outlined.Apps, "Notification access",
-                "Android only shows which app is playing to apps with notification access. Hush reads media sessions only.",
-                "Open settings") {
+            NoticeCard(Icons.Outlined.Apps, stringResource(Res.string.notification_access),
+                stringResource(Res.string.android_only_shows_which_app_is),
+                stringResource(Res.string.open_settings)) {
                 context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }
         } else if (d.appsEnabled) {
             val playing = inputs.playing
             Text(
-                playing?.let { p -> "Playing: " + (d.apps.firstOrNull { it.pkg == p }?.label ?: p) } ?: "Nothing is playing",
+                playing?.let { p -> stringResource(Res.string.playing) + (d.apps.firstOrNull { it.pkg == p }?.label ?: p) } ?: stringResource(Res.string.nothing_is_playing),
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.padding(start = Space.s, top = Space.s),
+                modifier = Modifier.padding(start = Space.m, top = Space.s),
             )
         }
-        SectionHeader("Apps")
+        SectionHeader(stringResource(Res.string.apps))
         if (d.apps.isEmpty()) {
-            Text(
-                "Add an app, for example a music app with a bright EQ and noise canceling, or a podcast app with a speech EQ.",
-                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = Space.s),
-            )
+            Note(stringResource(Res.string.add_an_app_for_example_a), lead = true)
         } else SegmentedGroup {
             d.apps.forEachIndexed { i, r ->
                 RuleRow(i, d.apps.size, inputs.playing == r.pkg && d.appsEnabled, { AppIcon(context, r.pkg) },
@@ -378,9 +354,8 @@ fun AppProfilesPage(key: String, name: String, c: DeviceController, onClose: () 
         }
         Spacer(Modifier.height(Space.s))
         OutlinedButton(onClick = { picking = true }, modifier = Modifier.fillMaxWidth().height(48.dp)) {
-            Icon(Icons.Filled.Add, null); Spacer(Modifier.width(Space.s)); Text("Add app")
+            Icon(Icons.Filled.Add, null); Spacer(Modifier.width(Space.s)); Text(stringResource(Res.string.add_app))
         }
-        Spacer(Modifier.height(Space.l))
     }
 
     if (picking) AppPickerSheet(exclude = d.apps.map { it.pkg }.toSet(), onDismiss = { picking = false }) { app ->
@@ -414,7 +389,7 @@ private fun AppPickerSheet(exclude: Set<String>, onDismiss: () -> Unit, onPick: 
         Column(Modifier.navigationBarsPadding()) {
             OutlinedTextField(
                 query, { query = it }, singleLine = true, shape = CircleShape,
-                placeholder = { Text("Search apps") }, leadingIcon = { Icon(Icons.Filled.Search, null) },
+                placeholder = { Text(stringResource(Res.string.search_apps)) }, leadingIcon = { Icon(Icons.Filled.Search, null) },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = Space.m),
             )
             Spacer(Modifier.height(Space.m))

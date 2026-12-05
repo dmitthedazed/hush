@@ -1,5 +1,7 @@
 package com.occaecat.hush.jabra
 
+import androidx.compose.ui.res.stringResource
+import com.occaecat.hush.jabra.R as Res
 import android.bluetooth.BluetoothDevice
 import android.content.Context
 import android.content.Intent
@@ -156,13 +158,13 @@ class JabraController(
         override val modes: List<NoiseMode> get() {
             val available = raw.value.noiseCapabilities.modes.ifEmpty { AmbientMode.entries.toSet() }
             return listOf(
-                NoiseMode(AmbientMode.NOISE_CANCELLING.name, "ANC", NoiseKind.CANCELLING, R.drawable.ic_mode_anc, title = "Noise cancelling",
+                NoiseMode(AmbientMode.NOISE_CANCELLING.name, "ANC", NoiseKind.CANCELLING, Res.drawable.ic_mode_anc, title = "Noise cancelling",
                     hasOptions = raw.value.noiseCapabilities.ancMax > 0,
                     levelRange = raw.value.noiseCapabilities.ancMax.takeIf { it > 0 }?.let { 0..it }),
-                NoiseMode(AmbientMode.AMBIENT.name, "HearThrough", NoiseKind.AMBIENT, R.drawable.ic_mode_hearthrough,
+                NoiseMode(AmbientMode.AMBIENT.name, "HearThrough", NoiseKind.AMBIENT, Res.drawable.ic_mode_hearthrough,
                     hasOptions = raw.value.noiseCapabilities.ambientMax > 0,
                     levelRange = raw.value.noiseCapabilities.ambientMax.takeIf { it > 0 }?.let { 0..it }),
-                NoiseMode(AmbientMode.OFF.name, "Off", NoiseKind.OFF, R.drawable.ic_mode_off),
+                NoiseMode(AmbientMode.OFF.name, "Off", NoiseKind.OFF, Res.drawable.ic_mode_off),
             ).filter { AmbientMode.valueOf(it.id) in available }
         }
         override val state: StateFlow<NoiseUi?> = combine(raw, phase) { s, c ->
@@ -216,14 +218,14 @@ class JabraController(
         val connection by phase.collectAsStateWithLifecycle()
         val ready = connection == Connection.CONNECTED
         val deviceSettings = listOfNotNull(
-            s.pauseWhenRemoved?.let { value -> Setting.Toggle(Icons.Outlined.Hearing, "Automatic pause",
-                "Pause when an earbud is removed", value, enabled = ready,
+            s.pauseWhenRemoved?.let { value -> Setting.Toggle(Icons.Outlined.Hearing, stringResource(Res.string.automatic_pause),
+                stringResource(Res.string.pause_when_an_earbud_is_removed), value, enabled = ready,
                 onChange = { on -> command { it.setPauseWhenRemoved(on) } }) },
-            s.sleepMinutes?.let { value -> Setting.Choice(Icons.Outlined.Timer, "Sleep timeout",
-                JabraProtocol.sleepMinutes.map { it to if (it == 0) "Off" else "$it minutes" }, value, enabled = ready,
+            s.sleepMinutes?.let { value -> Setting.Choice(Icons.Outlined.Timer, stringResource(Res.string.sleep_timeout),
+                JabraProtocol.sleepMinutes.map { it to if (it == 0) stringResource(Res.string.off) else "$it minutes" }, value, enabled = ready,
                 onSelect = { minutes -> command { it.setSleepMinutes(minutes) } }) },
-            s.announcementMode?.let { value -> Setting.Choice(Icons.Outlined.VolumeUp, "Announcements",
-                listOf(0 to "Tones", 1 to "Voice", 2 to "Off"), value, enabled = ready,
+            s.announcementMode?.let { value -> Setting.Choice(Icons.Outlined.VolumeUp, stringResource(Res.string.announcements),
+                listOf(0 to stringResource(Res.string.tones), 1 to stringResource(Res.string.voice), 2 to stringResource(Res.string.off)), value, enabled = ready,
                 onSelect = { choice -> command { it.setAnnouncementMode(choice) } }) },
         )
         val buttonGroups = s.buttonsState?.supportedContexts?.sortedBy { it.id }?.map { context ->
@@ -234,12 +236,12 @@ class JabraController(
                     enabled = ready && assignment.lockReason == null && !s.buttonsState!!.loading,
                     value = assignment.lockReason ?: assignment.actionLabel,
                     onSelect = { action -> command { it.setJabraButton(assignment.slot, action) } })
-            } + listOf(Setting.Action(Icons.Outlined.Refresh, "Reset ${context.label.lowercase()} buttons", null,
+            } + listOf(Setting.Action(Icons.Outlined.Refresh, stringResource(Res.string.reset_buttons, context.label.lowercase()), null,
                 enabled = ready && s.buttonsState!!.canReset(context),
                 onClick = { command { it.resetJabraButtons(context) } })), Tab.DEVICE,
                 note = s.buttonsState!!.error, noteIsError = s.buttonsState!!.error != null)
         }.orEmpty()
-        return listOf(SettingsGroup("Earbuds", deviceSettings)) + buttonGroups
+        return listOf(SettingsGroup(stringResource(Res.string.earbuds), deviceSettings)) + buttonGroups
     }
 
     override val aboutRows: List<AboutRow> get() = listOfNotNull(
@@ -267,7 +269,7 @@ class JabraController(
             alpha = if (connected) 1f else 0.5f,
             colorFilter = if (connected) null else ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) }),
         ) else Box(modifier, contentAlignment = Alignment.Center) {
-            Icon(BatteryGlyphs.earbud, "Earbuds", Modifier.size(96.dp),
+            Icon(BatteryGlyphs.earbud, stringResource(Res.string.earbuds), Modifier.size(96.dp),
                 tint = if (connected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.outline)
         }
     }

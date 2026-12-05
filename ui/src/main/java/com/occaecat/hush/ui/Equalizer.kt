@@ -2,6 +2,9 @@
 
 package com.occaecat.hush.ui
 
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.stringResource
+import com.occaecat.hush.ui.R as Res
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -51,7 +54,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -88,7 +90,7 @@ fun EqualizerHero(
     onCompare: ((pressed: Boolean) -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
     extra: (@Composable () -> Unit)? = null,
-    emptyText: String = "This preset has no adjustable bands.",
+    emptyText: String = stringResource(Res.string.this_preset_has_no_adjustable_bands),
 ) {
     val top = if (LocalLayout.current.tabletopTop == null) {
         WindowInsets.statusBars.union(WindowInsets.displayCutout.only(WindowInsetsSides.Top))
@@ -102,13 +104,13 @@ fun EqualizerHero(
     ) {
         Row(Modifier.padding(start = Space.l, end = Space.m), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Equalizer", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold))
+                Text(stringResource(Res.string.equalizer), style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold))
                 Text(eq.preset, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
             }
             // Always composed while bands exist: it must stay alive while it holds the sound bypassed.
             if (onCompare != null && eq.levels.isNotEmpty() && eq.enabled) CompareButton(onCompare)
             if (onReset != null && eq.levels.isNotEmpty() && eq.enabled && eq.editable) {
-                FilledTonalIconButton(onClick = onReset) { Icon(Icons.Outlined.RestartAlt, "Reset to flat") }
+                FilledTonalIconButton(onClick = onReset) { Icon(Icons.Outlined.RestartAlt, stringResource(Res.string.reset_to_flat)) }
             }
             actions()
         }
@@ -140,12 +142,13 @@ private fun CompareButton(onCompare: (Boolean) -> Unit) {
     // The press handler outlives recompositions (bypassing changes the state), so read the latest callback.
     val compare by rememberUpdatedState(onCompare)
     val scale by animateFloatAsState(if (holding) 1.15f else 1f, MaterialTheme.motionScheme.fastSpatialSpec(), label = "ab")
+    val description = stringResource(Res.string.hold_to_hear_without_equalizer)
     Surface(
         shape = CircleShape,
         color = if (holding) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondaryContainer,
         contentColor = if (holding) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSecondaryContainer,
-        modifier = Modifier.padding(end = Space.s).size(40.dp).scale(scale)
-            .semantics { contentDescription = "Hold to hear without equalizer" }
+        modifier = Modifier.padding(end = Space.s).size(40.dp).graphicsLayer { scaleX = scale; scaleY = scale }
+            .semantics { contentDescription = description }
             .pointerInput(Unit) {
                 detectTapGestures(onPress = {
                     holding = true
@@ -198,25 +201,32 @@ private fun EqBand(label: String, level: Int, range: IntRange, enabled: Boolean,
 @Composable
 fun PresetChips(items: List<Triple<String, Boolean, () -> Unit>>, enabled: Boolean = true) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.s), verticalArrangement = Arrangement.spacedBy(Space.s)) {
-        items.forEach { (name, checked, onClick) ->
-            val press = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-            ToggleButton(
-                checked = checked,
-                onCheckedChange = { onClick() },
-                enabled = enabled,
-                interactionSource = press,
-                modifier = Modifier.squishy(press, 0.9f),
-                colors = ToggleButtonDefaults.toggleButtonColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                ),
-            ) {
-                if (checked) {
-                    Icon(Icons.Filled.Check, null, Modifier.size(ToggleButtonDefaults.IconSize).hopOnSelect(checked))
-                    Spacer(Modifier.size(ToggleButtonDefaults.IconSpacing))
-                }
-                Text(name)
-            }
+        items.forEach { (name, checked, onClick) -> ChoiceChip(name, checked, enabled, onClick) }
+    }
+}
+
+/**
+ * The app's one chip for picking among a few (presets, a time range): a toggle button that squishes under the finger,
+ * rounds into a pill when picked and gets a tick that hops in.
+ */
+@Composable
+fun ChoiceChip(name: String, checked: Boolean, enabled: Boolean = true, onClick: () -> Unit) {
+    val press = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    ToggleButton(
+        checked = checked,
+        onCheckedChange = { onClick() },
+        enabled = enabled,
+        interactionSource = press,
+        modifier = Modifier.squishy(press, 0.9f),
+        colors = ToggleButtonDefaults.toggleButtonColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+        ),
+    ) {
+        if (checked) {
+            Icon(Icons.Filled.Check, null, Modifier.size(ToggleButtonDefaults.IconSize).hopOnSelect(checked))
+            Spacer(Modifier.size(ToggleButtonDefaults.IconSpacing))
         }
+        Text(name, maxLines = 1)
     }
 }

@@ -20,6 +20,7 @@ android {
     buildFeatures {
         compose = true
     }
+    testOptions.unitTests.isReturnDefaultValues = true
 }
 
 dependencies {
@@ -33,4 +34,6 @@ dependencies {
     api(libs.androidx.compose.ui.tooling.preview)
     api(libs.androidx.lifecycle.runtime.compose)
     api(libs.androidx.core.ktx)
+    testImplementation(libs.junit)
+    testImplementation(libs.json)
 }

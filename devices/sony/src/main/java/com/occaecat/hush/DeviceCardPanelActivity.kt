@@ -13,8 +13,8 @@ import com.occaecat.hush.ui.HeadsetAlertDialog
 import com.occaecat.hush.ui.theme.HushTheme
 
 /**
- * Target of `com.oplus.mydevices.ACTION_DEVICE_DETAILED_PANEL` / `_PAGE` and of the Bluetooth settings
- * "Headphone settings" row: a translucent activity showing [HeadphonesPanel] over the system UI.
+ * The quick panel: a translucent activity showing [HeadphonesPanel] over whatever is on screen. Opened by the
+ * notification, the widgets and, through the neutral `com.occaecat.hush.action.DEVICE_PANEL` action, by plugins.
  */
 class DeviceCardPanelActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {

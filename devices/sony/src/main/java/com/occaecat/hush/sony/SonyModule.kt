@@ -22,6 +22,7 @@ import com.occaecat.hush.devices.Candidate
 import com.occaecat.hush.devices.Device
 import com.occaecat.hush.devices.Model
 import com.occaecat.hush.devices.DeviceModule
+import com.occaecat.hush.devices.Shell
 import com.occaecat.hush.devices.Transport
 import com.occaecat.hush.ui.DeepLink
 import com.occaecat.hush.ui.DevicePickerScreen
@@ -50,7 +51,7 @@ object SonyModule : DeviceModule {
     override val brand = "Sony"
 
     override val notice = "Hush is an independent app and is not made, endorsed or supported by Sony. Sony, WH-1000XM4, " +
-        "Sound Connect and DSEE Extreme are trademarks of Sony Group Corporation; LDAC is a trademark of Sony. " +
+        "Sound Connect and DSEE Extreme are trademarks of Sony Group Corporation. " +
         "Headphone images, tutorials, help articles and firmware information are Sony's and are fetched from " +
         "Sony's own servers, the way Sound Connect does, so the app can work with headphones you own."
 
@@ -61,21 +62,29 @@ object SonyModule : DeviceModule {
     override fun init(context: Context) {
         val app = context.applicationContext as android.app.Application
         appContext = app
-        com.occaecat.hush.PhoneIntegrations.install(app)
+        val phone = Shell.current.isPhone
         com.occaecat.hush.devices.EqLibrary.init(app)
-        com.occaecat.hush.features.Insights.track(app, sonyInsights, HeadphonesController.get(app).state.map { s ->
-            com.occaecat.hush.features.Insights.Sample(
-                connected = s.phase == Phase.CONNECTED || s.phase == Phase.RECONNECTING,
-                battery = (s.battery ?: listOfNotNull(s.leftBattery, s.rightBattery).filter { it.level > 0 }.minOfOrNull { it.level })?.takeIf { s.phase == Phase.CONNECTED },
-                charging = s.charging || listOfNotNull(s.leftBattery, s.rightBattery).any { it.charging },
-                nc = s.ncAsm?.mode == com.occaecat.hush.mdr.AmbientMode.NOISE_CANCELLING,
-                volume = s.volume, volumeSteps = s.volumeSteps, playing = s.playing == true,
-            )
-        })
-        com.occaecat.hush.features.FirmwareWatch.start(app)
         val controller = HeadphonesController.get(app)
-        // The headset's buttons can start the sleep timer before the app is ever opened.
-        if (com.occaecat.hush.features.SleepTimer.target == null) com.occaecat.hush.features.SleepTimer.target = sonySleepTarget(controller)
+        // Everything below is the phone's own: "close completely", shell integrations, history, the weekly firmware
+        // check, the sleep timer and wired headphones on the jack. The TV and watch apps only hold a session.
+        if (phone) {
+            com.occaecat.hush.features.Backup.register(app)
+            HeadphonesController.backgroundAllowed = { !com.occaecat.hush.settings.AppSettings.closed }
+            com.occaecat.hush.PhoneIntegrations.install(app)
+            com.occaecat.hush.features.Insights.track(app, sonyInsights, controller.state.map { s ->
+                com.occaecat.hush.features.Insights.Sample(
+                    connected = s.phase == Phase.CONNECTED || s.phase == Phase.RECONNECTING,
+                    battery = (s.battery ?: listOfNotNull(s.leftBattery, s.rightBattery).filter { it.level > 0 }.minOfOrNull { it.level })?.takeIf { s.phase == Phase.CONNECTED },
+                    charging = s.charging || listOfNotNull(s.leftBattery, s.rightBattery).any { it.charging },
+                    nc = s.ncAsm?.mode == com.occaecat.hush.mdr.AmbientMode.NOISE_CANCELLING,
+                    volume = s.volume, volumeSteps = s.volumeSteps, playing = s.playing == true,
+                )
+            })
+            com.occaecat.hush.features.FirmwareWatch.start(app)
+            // The headset's buttons can start the sleep timer before the app is ever opened.
+            if (com.occaecat.hush.features.SleepTimer.target == null) com.occaecat.hush.features.SleepTimer.target = sonySleepTarget(controller)
+            com.occaecat.hush.sony.wired.SonyWired.init(app, id)
+        }
         fun entries(s: com.occaecat.hush.HeadphonesState) = listOfNotNull(s.address?.let { addr ->
             Device(
                 key = "$id:$addr", moduleId = id,
@@ -84,15 +93,20 @@ object SonyModule : DeviceModule {
                 modelId = modelFor(s.deviceName.orEmpty()), address = addr,
             )
         })
-        com.occaecat.hush.sony.wired.SonyWired.init(app, id)
-        _devices = kotlinx.coroutines.flow.combine(
-            controller.state.map(::entries).distinctUntilChanged(), com.occaecat.hush.sony.wired.SonyWired.devices,
-        ) { bt, wired -> bt + wired }
-            .stateIn(scope, SharingStarted.Eagerly, entries(controller.state.value) + com.occaecat.hush.sony.wired.SonyWired.devices.value)
+        val bluetooth = controller.state.map(::entries).distinctUntilChanged()
+        _devices = (if (!phone) bluetooth else kotlinx.coroutines.flow.combine(bluetooth, com.occaecat.hush.sony.wired.SonyWired.devices) { bt, wired -> bt + wired })
+            .stateIn(scope, SharingStarted.Eagerly, entries(controller.state.value) + if (phone) com.occaecat.hush.sony.wired.SonyWired.devices.value else emptyList())
         _candidates = controller.state.map { s ->
             s.paired.filter { it.looksSony }.map { Candidate(id, modelFor(it.name), it.name, Transport.BLUETOOTH, it.address) }
         }.distinctUntilChanged().stateIn(scope, SharingStarted.Eagerly, emptyList())
         scan(app)
+    }
+
+    override fun setAutoReconnect(allowed: Boolean) { HeadphonesController.get(appContext).autoReconnect = allowed }
+
+    override fun release() {
+        HeadphonesController.get(appContext).release()
+        if (Shell.current.isPhone) com.occaecat.hush.HushService.stop(appContext)
     }
 
     private lateinit var _candidates: StateFlow<List<Candidate>>
@@ -171,7 +185,7 @@ object SonyModule : DeviceModule {
     }
 
     override fun onOpen(device: Device) {
-        if (com.occaecat.hush.sony.wired.SonyWired.isWired(device)) return com.occaecat.hush.sony.wired.SonyWired.open(device)
+        if (com.occaecat.hush.sony.wired.SonyWired.isWired(device)) return wired { com.occaecat.hush.sony.wired.SonyWired.open(device) }
         val vm = HeadphonesController.get(appContext)
         val addr = device.address ?: return
         val s = vm.state.value
@@ -182,12 +196,15 @@ object SonyModule : DeviceModule {
     }
 
     override fun onRemove(device: Device) {
-        if (com.occaecat.hush.sony.wired.SonyWired.isWired(device)) return com.occaecat.hush.sony.wired.SonyWired.remove(device)
+        if (com.occaecat.hush.sony.wired.SonyWired.isWired(device)) return wired { com.occaecat.hush.sony.wired.SonyWired.remove(device) }
         val vm = HeadphonesController.get(appContext)
         if (vm.state.value.address == device.address) vm.forget()
     }
 
     override fun onIntent(context: Context, intent: Intent) = DeepLink.from(intent)
+
+    /** Wired headphones are followed on the phone only (the jack and USB audio watchers start in [init]). */
+    private inline fun wired(block: () -> Unit) { if (Shell.current.isPhone) block() }
 
     private var controller: SonyController? = null
 

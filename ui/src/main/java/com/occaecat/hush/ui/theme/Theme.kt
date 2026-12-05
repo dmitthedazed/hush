@@ -10,6 +10,17 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
+import android.provider.Settings
+import com.occaecat.hush.settings.AppSettings
+import com.occaecat.hush.settings.MotionMode
+import com.occaecat.hush.settings.ThemeMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 
@@ -91,13 +102,36 @@ private val GreenLight = lightColorScheme(
     onErrorContainer = Color(0xFF410E0B),
 )
 
+/** True when motion should be calm: Android's "Remove animations", or Hush's own Reduce motion setting. */
+val LocalReduceMotion = staticCompositionLocalOf { false }
+
+/** Whether Hush draws dark right now, from the app setting and the system. */
+@Composable
+fun hushDarkTheme(): Boolean = when (AppSettings.values.collectAsState().value.theme) {
+    ThemeMode.SYSTEM -> isSystemInDarkTheme()
+    ThemeMode.LIGHT -> false
+    ThemeMode.DARK -> true
+}
+
+/**
+ * The app theme. Defaults follow the app settings ([AppSettings]): light / dark / system, wallpaper colours or the
+ * fixed palette, the text size inside Hush and reduced motion.
+ */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun HushTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
-    dynamicColor: Boolean = true,
+    darkTheme: Boolean = hushDarkTheme(),
+    dynamicColor: Boolean = AppSettings.values.collectAsState().value.dynamicColor,
     content: @Composable () -> Unit,
 ) {
+    val settings by AppSettings.values.collectAsState()
+    val context = LocalContext.current
+    val systemStill = remember {
+        runCatching { Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }.getOrDefault(false)
+    }
+    val reduced = systemStill || settings.motion == MotionMode.REDUCED
+    val density = LocalDensity.current
+    val scaled = remember(density, settings.textScale) { Density(density.density, density.fontScale * settings.textScale) }
     val colorScheme = when {
         dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             val context = LocalContext.current
@@ -106,6 +140,9 @@ fun HushTheme(
         darkTheme -> GreenDark
         else -> GreenLight
     }
-    // Expressive: spring-based component motion; shapes and type come from the M3 defaults.
-    MaterialExpressiveTheme(colorScheme = colorScheme, motionScheme = MotionScheme.expressive(), content = content)
+    // Expressive: spring-based component motion; shapes and type come from the M3 defaults. Reduced motion takes the
+    // standard scheme, whose springs don't overshoot.
+    MaterialExpressiveTheme(colorScheme = colorScheme, motionScheme = if (reduced) MotionScheme.standard() else MotionScheme.expressive()) {
+        CompositionLocalProvider(LocalReduceMotion provides reduced, LocalDensity provides scaled, content = content)
+    }
 }

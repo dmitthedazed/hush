@@ -64,6 +64,8 @@ object FirmwareWatch {
     }
 
     internal suspend fun run(c: Context) {
+        // Online features are off: nothing to ask, and nothing for the job to retry.
+        if (!com.occaecat.hush.net.Online.allowed) return
         val app = runCatching { checkApp(c) }
         runCatching { checkFirmware(c) }.getOrThrow()
         app.getOrThrow()

@@ -3,6 +3,7 @@ package com.occaecat.hush.wear.tile
 import android.content.ComponentName
 import android.content.Context
 import androidx.wear.protolayout.ActionBuilders.launchAction
+import androidx.wear.protolayout.DimensionBuilders.dp
 import androidx.wear.protolayout.DimensionBuilders.expand
 import androidx.wear.protolayout.LayoutElementBuilders.LayoutElement
 import androidx.wear.protolayout.layout.androidImageResource
@@ -10,7 +11,6 @@ import androidx.wear.protolayout.layout.box
 import androidx.wear.protolayout.layout.column
 import androidx.wear.protolayout.layout.row
 import androidx.wear.protolayout.layout.spacer
-import androidx.wear.protolayout.types.dp
 import androidx.wear.protolayout.LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER
 import androidx.wear.protolayout.LayoutElementBuilders.VERTICAL_ALIGN_CENTER
 import androidx.wear.protolayout.layout.imageResource
@@ -44,6 +44,8 @@ import com.occaecat.hush.link.NoiseMode
 import com.occaecat.hush.wear.R
 import com.occaecat.hush.wear.hub.HubState
 import com.occaecat.hush.wear.hub.HushHub
+import com.occaecat.hush.wear.hub.Label
+import com.occaecat.hush.wear.hub.resolve
 import com.occaecat.hush.wear.hub.WearLabels
 import com.occaecat.hush.wear.ui.MainActivity
 import kotlinx.coroutines.Dispatchers
@@ -52,6 +54,16 @@ import kotlinx.coroutines.withContext
 private const val CLICK_CONNECT = "connect"
 private const val CLICK_MODE = "mode:"
 
+/** The command behind a tile button's id; null for anything else (an empty id is a plain refresh). */
+internal fun tileCommand(clickId: String): Command? = when {
+    clickId == CLICK_CONNECT -> Command.Connect
+    clickId.startsWith(CLICK_MODE) ->
+        runCatching { NoiseMode.valueOf(clickId.removePrefix(CLICK_MODE)) }.getOrNull()?.let(Command::SetMode)
+    else -> null
+}
+
+internal fun modeClickId(mode: NoiseMode) = CLICK_MODE + mode.name
+
 /**
  * Taps come back as a tile request whose state names the clicked id; the hub acts on it optimistically, so the
  * returned layout already shows the new mode.
@@ -59,11 +71,8 @@ private const val CLICK_MODE = "mode:"
 private suspend fun handleClick(context: Context, request: TileRequest): HubState = withContext(Dispatchers.Main) {
     val hub = HushHub.get(context)
     val id = request.currentState.lastClickableId
-    when {
-        id == CLICK_CONNECT -> hub.perform(Command.Connect)
-        id.startsWith(CLICK_MODE) ->
-            runCatching { NoiseMode.valueOf(id.removePrefix(CLICK_MODE)) }.getOrNull()?.let { hub.perform(Command.SetMode(it)) }
-    }
+    tileCommand(id)?.let(hub::perform)
+    // No click: the tile is being shown or refreshed, so look at the phone again.
     if (id.isEmpty()) hub.refreshPhone()
     hub.state.value
 }
@@ -85,28 +94,29 @@ class HushTileService : Material3TileService() {
     private fun MaterialScope.layout(s: HubState): LayoutElement {
         val snap = s.snapshot
         val ctx = this@HushTileService
-        val level = snap.battery.takeIf { snap.connected }
+        val level = WearLabels.shownBattery(snap)
+        fun text(label: Label) = label.resolve(resources).layoutString
         val content = primaryLayout(
             titleSlot = {
-                val name = text(WearLabels.name(snap).layoutString)
+                val name = text(text(WearLabels.name(snap)))
                 // Connected: the XM4 silhouette with the battery level above the name.
                 if (snap.connected) column(
                     row(
                         icon(
                             imageResource(androidImageResource(R.drawable.ic_xm4)),
-                            width = 16f.dp, height = 16f.dp,
+                            width = dp(16f), height = dp(16f),
                             tintColor = colorScheme.primary,
                         ),
-                        spacer(width = 4f.dp),
+                        spacer(width = dp(4f)),
                         text(
-                            (level?.let { (if (snap.charging) "⚡" else "") + "$it%" } ?: WearLabels.modeShort(snap.mode))
-                                .layoutString,
+                            text(level?.let { Label.Res(if (snap.charging) R.string.battery_charging_first else R.string.battery_percent, it) }
+                                ?: WearLabels.modeShort(snap.mode)),
                             typography = Typography.LABEL_MEDIUM,
                             color = colorScheme.primary,
                         ),
                         verticalAlignment = VERTICAL_ALIGN_CENTER,
                     ),
-                    spacer(height = 2f.dp),
+                    spacer(height = dp(2f)),
                     name,
                     horizontalAlignment = HORIZONTAL_ALIGN_CENTER,
                 ) else name
@@ -121,12 +131,12 @@ class HushTileService : Material3TileService() {
                 ) else column(
                     icon(
                         imageResource(androidImageResource(R.drawable.ic_xm4)),
-                        width = 36f.dp, height = 36f.dp,
+                        width = dp(36f), height = dp(36f),
                         tintColor = colorScheme.onSurfaceVariant,
                     ),
-                    spacer(height = 6f.dp),
+                    spacer(height = dp(6f)),
                     text(
-                        WearLabels.status(snap, s.route, s.phoneReachable).layoutString,
+                        text(WearLabels.status(snap, s.route, s.phoneReachable)),
                         typography = Typography.BODY_MEDIUM, maxLines = 2,
                     ),
                     horizontalAlignment = HORIZONTAL_ALIGN_CENTER,
@@ -135,12 +145,12 @@ class HushTileService : Material3TileService() {
             bottomSlot = {
                 when {
                     snap.connected -> textEdgeButton(onClick = openApp(ctx), colors = filledTonalButtonColors()) {
-                        text("Open".layoutString)
+                        text(getString(R.string.open).layoutString)
                     }
                     snap.busy -> textEdgeButton(onClick = openApp(ctx), colors = filledTonalButtonColors()) {
-                        text("Wait…".layoutString)
+                        text(getString(R.string.wait).layoutString)
                     }
-                    else -> textEdgeButton(onClick = clickable(id = CLICK_CONNECT)) { text("Connect".layoutString) }
+                    else -> textEdgeButton(onClick = clickable(id = CLICK_CONNECT)) { text(getString(R.string.connect).layoutString) }
                 }
             },
             // Pull the buttons in so they clear the battery arc.
@@ -154,7 +164,7 @@ class HushTileService : Material3TileService() {
             endAngleDegrees = ARC_START + ARC_SWEEP,
             strokeWidth = 6f,
             colors = ProgressIndicatorColors(
-                indicatorColor = if (level <= LOW_BATTERY) colorScheme.error else colorScheme.primary,
+                indicatorColor = if (WearLabels.isLow(level)) colorScheme.error else colorScheme.primary,
                 trackColor = colorScheme.surfaceContainerHigh,
             ),
             modifier = LayoutModifier.padding(RING_INSET),
@@ -163,9 +173,9 @@ class HushTileService : Material3TileService() {
     }
 
     private fun MaterialScope.modeButton(m: NoiseMode, selected: Boolean) = iconButton(
-        onClick = clickable(id = CLICK_MODE + m.name),
+        onClick = clickable(id = modeClickId(m)),
         iconContent = { icon(imageResource(androidImageResource(WearLabels.modeIcon(m)))) },
-        modifier = LayoutModifier.contentDescription(WearLabels.mode(m)),
+        modifier = LayoutModifier.contentDescription(WearLabels.mode(m).resolve(resources)),
         width = expand(),
         height = expand(),
         // Expressive: the active mode is a squircle in the strong color, the others stay round and tonal.
@@ -176,7 +186,6 @@ class HushTileService : Material3TileService() {
     private companion object {
         const val ARC_START = 225f
         const val ARC_SWEEP = 270f
-        const val LOW_BATTERY = 15
         const val RING_INSET = 3f
         const val GROUP_INSET = 6f
     }

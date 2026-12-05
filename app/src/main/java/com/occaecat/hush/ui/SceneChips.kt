@@ -2,6 +2,8 @@
 
 package com.occaecat.hush.ui
 
+import androidx.compose.ui.res.stringResource
+import com.occaecat.hush.R as Res
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.fadeIn
@@ -55,6 +57,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material.icons.outlined.AddToHomeScreen
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -97,17 +101,21 @@ fun describe(a: SceneAction, c: DeviceController): String {
     val presets = c.equalizer?.presets?.collectAsState()?.value.orEmpty().flatMap { it.presets }
     val library by EqLibrary.items.collectAsState()
     val mode = c.noise?.modes?.firstOrNull { it.id == a.noise }
+    val voice = stringResource(Res.string.scene_voice)
     val nc = mode?.let { m ->
-        listOfNotNull(m.title, a.level?.takeIf { m.levelRange != null }?.toString()).joinToString(" ") + if (a.voiceFocus == true) " · voice" else ""
+        listOfNotNull(m.title, a.level?.takeIf { m.levelRange != null }?.toString()).joinToString(" ") + if (a.voiceFocus == true) " · $voice" else ""
     }
     val eq = when (val e = a.eq) {
-        is EqPick.Preset -> presets.firstOrNull { it.id == e.id }?.name?.let { "EQ $it" }
-        is EqPick.Library -> library.firstOrNull { it.id == e.id }?.name?.let { "EQ $it" }
-        EqPick.Off -> "EQ off"
+        is EqPick.Preset -> presets.firstOrNull { it.id == e.id }?.name?.let { stringResource(Res.string.scene_eq, it) }
+        is EqPick.Library -> library.firstOrNull { it.id == e.id }?.name?.let { stringResource(Res.string.scene_eq, it) }
+        EqPick.Off -> stringResource(Res.string.scene_eq_off)
         null -> null
     }
-    val switches = c.sceneSwitches?.list.orEmpty().mapNotNull { s -> a.switches[s.id]?.let { "${s.title} ${if (it) "on" else "off"}" } }
-    return (listOfNotNull(nc, eq, a.volume?.let { "volume $it" }) + switches).joinToString(" · ").ifEmpty { "No change" }
+    val switches = c.sceneSwitches?.list.orEmpty().mapNotNull { s ->
+        a.switches[s.id]?.let { stringResource(if (it) Res.string.scene_switch_on else Res.string.scene_switch_off, s.title) }
+    }
+    return (listOfNotNull(nc, eq, a.volume?.let { stringResource(Res.string.scene_volume, it) }) + switches).joinToString(" · ")
+        .ifEmpty { stringResource(Res.string.scene_no_change) }
 }
 
 /** One-tap scenes for any device: tap applies (or turns off the active one), long press edits, "+" adds. */
@@ -122,10 +130,10 @@ fun ScenesRow(key: String, c: DeviceController, modifier: Modifier) {
     val noise = c.noise?.state?.collectAsState()?.value?.active
     LaunchedEffect(noise) {
         val s = scenes.firstOrNull { it.id == active } ?: return@LaunchedEffect
-        if (s.action.noise != null && noise != null && s.action.noise != noise) Scenes.clear(key)
+        if (s.action.noise != null && noise != null && s.action.noise != noise) Scenes.clear(key, c)
     }
     Column(modifier) {
-        SectionHeader("Scenes", top = Space.s)
+        SectionHeader(stringResource(Res.string.scenes), top = Space.s)
         // Scrolls under the grid's side padding to the screen edge; the first and last chips still line up with the cards.
         Row(
             Modifier.bleed(Space.m).horizontalScroll(rememberScrollState()).padding(horizontal = Space.m),
@@ -148,7 +156,7 @@ fun ScenesRow(key: String, c: DeviceController, modifier: Modifier) {
                     shape = shape, color = fill, contentColor = ink,
                     modifier = Modifier.squishy(press, 0.9f).clip(shape).combinedClickable(
                         interactionSource = press, indication = androidx.compose.material3.ripple(),
-                        onClickLabel = if (on) "Turn off ${scene.name}" else "Apply ${scene.name}", onLongClickLabel = "Edit ${scene.name}",
+                        onClickLabel = if (on) stringResource(Res.string.turn_off, scene.name) else stringResource(Res.string.apply_2, scene.name), onLongClickLabel = stringResource(Res.string.edit, scene.name),
                         onLongClick = { editing = scene },
                         onClick = { Scenes.toggle(key, c, scene) },
                     ),
@@ -164,7 +172,7 @@ fun ScenesRow(key: String, c: DeviceController, modifier: Modifier) {
                 onClick = { editing = Scene(UUID.randomUUID().toString(), "", "star", SceneAction()) },
                 shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerHigh,
             ) {
-                Icon(Icons.Outlined.Add, "Add scene", Modifier.padding(12.dp).size(20.dp))
+                Icon(Icons.Outlined.Add, stringResource(Res.string.add_scene), Modifier.padding(12.dp).size(20.dp))
             }
         }
     }
@@ -172,25 +180,36 @@ fun ScenesRow(key: String, c: DeviceController, modifier: Modifier) {
         val isNew = scenes.none { it.id == s.id }
         var name by remember(s.id) { mutableStateOf(s.name) }
         var icon by remember(s.id) { mutableStateOf(s.icon) }
+        val defaultName = stringResource(Res.string.scene_default_name)
         SceneSheet(
-            title = if (isNew) "New scene" else "Edit scene", c = c, initial = s.action,
+            title = if (isNew) stringResource(Res.string.new_scene) else stringResource(Res.string.edit_scene), c = c, initial = s.action,
             header = {
-                OutlinedTextField(name, { name = it.take(24) }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                SectionHeader("Icon", top = Space.m)
+                OutlinedTextField(name, { name = it.take(24) }, label = { Text(stringResource(Res.string.name)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                SectionHeader(stringResource(Res.string.icon), top = Space.m)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.s), verticalArrangement = Arrangement.spacedBy(Space.s)) {
                     SceneIcons.forEach { (k, v) ->
                         ToggleButton(checked = icon == k, onCheckedChange = { icon = k }, colors = sheetToggleColors()) { Icon(v, k, Modifier.size(20.dp)) }
                     }
                 }
+                // A saved scene can live on the home screen as an icon of its own.
+                val context = androidx.compose.ui.platform.LocalContext.current
+                if (!isNew && remember { com.occaecat.hush.SceneShortcuts.canPin(context) }) TextButton(
+                    onClick = { com.occaecat.hush.SceneShortcuts.pin(context, key, s.copy(name = name.trim().ifEmpty { s.name }, icon = icon)) },
+                    modifier = Modifier.padding(top = Space.s),
+                ) {
+                    Icon(Icons.Outlined.AddToHomeScreen, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(Space.s))
+                    Text(stringResource(Res.string.scene_add_to_home))
+                }
             },
             onDelete = if (isNew) null else ({
                 SceneStore.updateDevice(key, c) { d -> d.copy(scenes = d.scenes.filterNot { it.id == s.id }) }
-                if (active == s.id) Scenes.clear(key)
+                if (active == s.id) Scenes.clear(key, c)
                 editing = null
             }),
         ) { action ->
             if (action != null) {
-                val scene = s.copy(name = name.trim().ifEmpty { "Scene" }, icon = icon, action = action)
+                val scene = s.copy(name = name.trim().ifEmpty { defaultName }, icon = icon, action = action)
                 SceneStore.updateDevice(key, c) { d ->
                     d.copy(scenes = if (isNew) d.scenes + scene else d.scenes.map { if (it.id == scene.id) scene else it })
                 }
@@ -228,12 +247,12 @@ fun SceneSheet(
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Space.m).navigationBarsPadding()) {
-            Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = Space.s, bottom = Space.m))
+            Text(title, style = MaterialTheme.typography.headlineSmallEmphasized, modifier = Modifier.padding(start = Space.s, bottom = Space.m))
             header?.invoke(this)
 
             c.noise?.let { noise ->
-                SectionHeader("Noise control", top = Space.m)
-                val modes = listOf<Pair<String?, String>>(null to "Keep") + noise.modes.map { it.id to it.label }
+                SectionHeader(stringResource(Res.string.noise_control), top = Space.m)
+                val modes = listOf<Pair<String?, String>>(null to stringResource(Res.string.keep)) + noise.modes.map { it.id to it.label }
                 Row(horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
                     modes.forEachIndexed { i, (id, label) ->
                         ToggleButton(
@@ -273,8 +292,8 @@ fun SceneSheet(
                                 colors = quietSliderColors())
                         }
                         if (mode?.hasOptions == true) Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("Focus on voice", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                            Switch(action.voiceFocus == true, { action = action.copy(voiceFocus = it) })
+                            Text(stringResource(Res.string.focus_on_voice), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                            HushSwitch(action.voiceFocus == true, { action = action.copy(voiceFocus = it) })
                         }
                     }
                 }
@@ -284,7 +303,7 @@ fun SceneSheet(
                 val groups by eq.presets.collectAsState()
                 val library by EqLibrary.items.collectAsState()
                 val curves = library.filter { it.layout == eq.layout }
-                SectionHeader("Equalizer", top = Space.l)
+                SectionHeader(stringResource(Res.string.equalizer), top = Space.l)
                 @Composable
                 fun Chip(pick: EqPick?, label: String) {
                     val checked = action.eq == pick
@@ -297,8 +316,8 @@ fun SceneSheet(
                     }
                 }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.s), verticalArrangement = Arrangement.spacedBy(Space.s)) {
-                    Chip(null, "Keep")
-                    if (eq.toggle != null) Chip(EqPick.Off, "Off")
+                    Chip(null, stringResource(Res.string.keep))
+                    if (eq.toggle != null) Chip(EqPick.Off, stringResource(Res.string.plugin_status_off))
                 }
                 groups.forEach { g ->
                     Text(g.title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -308,7 +327,7 @@ fun SceneSheet(
                     }
                 }
                 if (curves.isNotEmpty()) {
-                    Text("Library", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    Text(stringResource(Res.string.library), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(start = Space.s, top = Space.m, bottom = Space.s))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.s), verticalArrangement = Arrangement.spacedBy(Space.s)) {
                         curves.forEach { Chip(EqPick.Library(it.id), it.name) }
@@ -318,7 +337,7 @@ fun SceneSheet(
 
             c.sceneSwitches?.list?.forEach { sw ->
                 SectionHeader(sw.title, top = Space.l)
-                val opts = listOf<Pair<Boolean?, String>>(null to "Keep", true to "On", false to "Off")
+                val opts = listOf<Pair<Boolean?, String>>(null to stringResource(Res.string.keep), true to stringResource(com.occaecat.hush.ui.R.string.state_on), false to stringResource(com.occaecat.hush.ui.R.string.state_off))
                 Row(horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
                     opts.forEachIndexed { i, (v, label) ->
                         ToggleButton(
@@ -337,8 +356,8 @@ fun SceneSheet(
 
             if (state.volumeSteps > 0) {
                 Row(Modifier.padding(top = Space.l), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Set volume", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                    Switch(action.volume != null, { action = action.copy(volume = if (it) state.volume ?: (state.volumeSteps / 3) else null) })
+                    Text(stringResource(Res.string.set_volume), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                    HushSwitch(action.volume != null, { action = action.copy(volume = if (it) state.volume ?: (state.volumeSteps / 3) else null) })
                 }
                 action.volume?.let { v ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -352,8 +371,8 @@ fun SceneSheet(
 
             Spacer(Modifier.height(Space.l))
             Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
-                if (onDelete != null) OutlinedButton(onClick = onDelete, modifier = Modifier.weight(1f).height(56.dp)) { Text("Delete") }
-                Button(onClick = { onDone(action) }, modifier = Modifier.weight(1f).height(56.dp)) { Text("Save") }
+                if (onDelete != null) OutlinedButton(onClick = onDelete, modifier = Modifier.weight(1f).height(56.dp)) { Text(stringResource(Res.string.delete)) }
+                Button(onClick = { onDone(action) }, modifier = Modifier.weight(1f).height(56.dp)) { Text(stringResource(Res.string.save)) }
             }
             Spacer(Modifier.height(Space.m))
         }

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="your_devices">Your devices</string>
+    <string name="add">Add</string>
+    <string name="focus_on_voice">Focus on voice</string>
+    <string name="switch_device">Switch device</string>
+    <string name="not_connected">Not connected</string>
+    <string name="connected">Connected</string>
+    <string name="demo">Demo</string>
+    <string name="shown">Shown</string>
+    <string name="apply_autoeq_correction">Apply AutoEq correction</string>
+</resources>

@@ -2,6 +2,8 @@
 
 package com.occaecat.hush.ui
 
+import androidx.compose.ui.res.stringResource
+import com.occaecat.hush.sony.R as Res
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -51,30 +53,19 @@ fun HeadsetCheckPage(state: HeadphonesState, onClose: () -> Unit) {
     var expanded by remember { mutableStateOf<String?>(null) }
     val connected = state.phase == Phase.CONNECTED
     val canMail = ui.report != null || !HeadphonesController.get(context).sessionLog.isEmpty
-    FullScreenPage("Headset check", onClose) {
-        Text(
-            "Hush hasn't been tried with every model. The check reads everything the headphones report, switches each " +
-                "setting they offer to another value and back, and checks the headphones confirm it. It takes about a " +
-                "minute and leaves your settings as they were; you may hear a few prompts. Buttons, sound quality and " +
-                "multipoint are left alone because changing them reconnects the headphones.",
-            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = Space.s, vertical = Space.s),
-        )
+    FullScreenPage(stringResource(Res.string.headset_check), onClose) {
+        Note(stringResource(Res.string.hush_hasn_t_been_tried_with), lead = true)
         Spacer(Modifier.height(Space.m))
         if (ui.running) {
             val p = ui.progress
             LinearWavyProgressIndicator(progress = { p?.let { it.done.toFloat() / maxOf(it.total, 1) } ?: 0f }, modifier = Modifier.fillMaxWidth())
-            Text(p?.let { "${it.done} of ${it.total}: ${it.what}" } ?: "Starting…", style = MaterialTheme.typography.bodyMedium,
+            Text(p?.let { "${it.done} of ${it.total}: ${it.what}" } ?: stringResource(Res.string.starting), style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.padding(horizontal = Space.s, vertical = Space.m))
         } else {
             Button(onClick = { HeadsetCheck.run(context) }, enabled = connected && !state.demo, modifier = Modifier.fillMaxWidth().height(56.dp)) {
-                Icon(Icons.Outlined.PlayArrow, null); Spacer(Modifier.width(Space.s)); Text(if (ui.report == null) "Run the check" else "Run again")
+                Icon(Icons.Outlined.PlayArrow, null); Spacer(Modifier.width(Space.s)); Text(if (ui.report == null) stringResource(Res.string.run_the_check) else stringResource(Res.string.run_again))
             }
-            if (!connected) Text(
-                "Connect the headphones first.",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = Space.s, vertical = Space.s),
-            )
+            if (!connected) Note(stringResource(Res.string.connect_the_headphones_first))
         }
 
         ui.report?.takeIf { it.checks.isNotEmpty() }?.let { r ->
@@ -82,10 +73,10 @@ fun HeadsetCheckPage(state: HeadphonesState, onClose: () -> Unit) {
             SegmentedGroup {
                 r.checks.forEachIndexed { i, c ->
                     val (icon, label) = when (c.verdict) {
-                        HeadsetProbe.Verdict.PASS -> Icons.Outlined.CheckCircle to "Works"
-                        HeadsetProbe.Verdict.PARTIAL -> Icons.Outlined.WarningAmber to "Only one way"
-                        HeadsetProbe.Verdict.FAIL -> Icons.Outlined.ErrorOutline to "Not confirmed"
-                        HeadsetProbe.Verdict.SKIPPED -> Icons.Outlined.RemoveCircleOutline to "Skipped"
+                        HeadsetProbe.Verdict.PASS -> Icons.Outlined.CheckCircle to stringResource(Res.string.works)
+                        HeadsetProbe.Verdict.PARTIAL -> Icons.Outlined.WarningAmber to stringResource(Res.string.only_one_way)
+                        HeadsetProbe.Verdict.FAIL -> Icons.Outlined.ErrorOutline to stringResource(Res.string.not_confirmed)
+                        HeadsetProbe.Verdict.SKIPPED -> Icons.Outlined.RemoveCircleOutline to stringResource(Res.string.skipped)
                     }
                     ValueRow(i, r.checks.size, icon, c.name, if (expanded == c.name) c.notes.joinToString("\n") { it.trim() } else label) {
                         expanded = if (expanded == c.name) null else c.name
@@ -95,22 +86,17 @@ fun HeadsetCheckPage(state: HeadphonesState, onClose: () -> Unit) {
         }
 
         if (!ui.running && canMail) {
-            SectionHeader("Send to the developer")
-            OutlinedTextField(note, { note = it }, label = { Text("Anything you noticed (optional)") }, minLines = 2,
+            SectionHeader(stringResource(Res.string.send_to_the_developer))
+            OutlinedTextField(note, { note = it }, label = { Text(stringResource(Res.string.anything_you_noticed_optional)) }, minLines = 2,
                 modifier = Modifier.fillMaxWidth())
             Spacer(Modifier.height(Space.m))
             OutlinedButton(onClick = {
                 val report = ui.report ?: HeadsetCheck.collect(context)
                 scope.launch { HeadsetCheck.mail(context, report, note) }
             }, modifier = Modifier.fillMaxWidth().height(56.dp)) {
-                Icon(Icons.Outlined.Mail, null, Modifier.size(24.dp)); Spacer(Modifier.width(Space.s)); Text("Email the results")
+                Icon(Icons.Outlined.Mail, null, Modifier.size(24.dp)); Spacer(Modifier.width(Space.s)); Text(stringResource(Res.string.email_the_results))
             }
-            Text(
-                "Goes to ${HeadsetCheck.TO} from your mail app, so you see it before it's sent. Bluetooth addresses, " +
-                    "device names, the serial number and track names are replaced first.",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = Space.s, vertical = Space.m),
-            )
+            Note(stringResource(Res.string.goes_to_from_your_mail_app, HeadsetCheck.TO))
         }
     }
 }

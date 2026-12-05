@@ -1,5 +1,7 @@
 package com.occaecat.hush.ui
 
+import androidx.compose.ui.res.stringResource
+import com.occaecat.hush.sony.R as Res
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothManager
 import android.content.Context
@@ -17,7 +19,7 @@ import com.occaecat.hush.update.FirmwareCheck
  * Sony's update server knows about its update service (cached by the firmware check, asked once if not).
  */
 @Composable
-internal fun SonyAuthenticity(state: HeadphonesState) {
+internal fun sonyAuthenticity(state: HeadphonesState): AuthCheck {
     val context = LocalContext.current
     val category = state.updateInfo[2]
     val service = state.updateInfo[3]
@@ -37,23 +39,20 @@ internal fun SonyAuthenticity(state: HeadphonesState) {
     ))
     val noun = state.modelName ?: "headphones"
     val (verdict, title, body) = when (report.verdict) {
-        SonyCheck.Verdict.GENUINE -> Triple(AuthVerdict.GENUINE, "Looks genuine", "Everything the $noun report matches Sony’s.")
-        SonyCheck.Verdict.LIKELY -> Triple(AuthVerdict.LIKELY, "Probably genuine",
-            if (server == SonyCheck.Server.NotChecked && category != null) "Nothing contradicts it so far. Sony’s update server couldn’t be asked; it needs the internet."
-            else "Nothing contradicts it so far, but some of it couldn’t be read.")
-        SonyCheck.Verdict.SUSPICIOUS -> Triple(AuthVerdict.SUSPICIOUS, "Might be a fake", "Some of what these headphones report doesn’t match Sony’s.")
+        SonyCheck.Verdict.GENUINE -> Triple(AuthVerdict.GENUINE, stringResource(Res.string.looks_genuine), stringResource(Res.string.everything_the_report_matches_sony_s, noun))
+        SonyCheck.Verdict.LIKELY -> Triple(AuthVerdict.LIKELY, stringResource(Res.string.probably_genuine),
+            if (server == SonyCheck.Server.NotChecked && category != null) stringResource(Res.string.nothing_contradicts_it_so_far_sony)
+            else stringResource(Res.string.nothing_contradicts_it_so_far_but))
+        SonyCheck.Verdict.SUSPICIOUS -> Triple(AuthVerdict.SUSPICIOUS, stringResource(Res.string.might_be_a_fake), stringResource(Res.string.some_of_what_these_headphones_report))
     }
-    AuthenticitySection(
+    return AuthCheck(
         verdict, title, body,
         report.items.map { AuthItem(it.title, it.detail, when (it.result) {
             SonyCheck.Result.PASS -> true
             SonyCheck.Result.FAIL -> false
             SonyCheck.Result.UNKNOWN -> null
         }) },
-        "This compares what the headphones report over Bluetooth with Sony’s own data: its control protocol, address " +
-            "blocks, model catalogue and update server. Sony’s headphones have no cryptographic authentication, so a " +
-            "perfect copy could still pass; a failed check is the meaningful result. For certainty, register the " +
-            "serial number with Sony or ask the seller for the receipt.",
+        stringResource(Res.string.this_compares_what_the_headphones_report),
     )
 }
 

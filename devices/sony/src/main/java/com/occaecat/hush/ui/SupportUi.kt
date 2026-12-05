@@ -2,6 +2,8 @@
 
 package com.occaecat.hush.ui
 
+import androidx.compose.ui.res.stringResource
+import com.occaecat.hush.sony.R as Res
 import android.content.Context
 import android.text.format.DateUtils
 import android.widget.Toast
@@ -98,24 +100,24 @@ fun HelpPage(state: HeadphonesState, onGuide: () -> Unit, onTour: () -> Unit, on
     val scope = rememberCoroutineScope()
     val model = state.modelName ?: "WH-1000XM4"
     var opening by remember { mutableStateOf<Help.Article?>(null) }
-    FullScreenPage("Help", onClose) {
+    FullScreenPage(stringResource(Res.string.help), onClose) {
         Surface(onClick = { Help.openHelpGuide(context, model) }, modifier = Modifier.fillMaxWidth(),
             shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.primaryContainer) {
             Row(Modifier.padding(Space.l), verticalAlignment = Alignment.CenterVertically) {
                 Image(rememberRender(state), null, Modifier.size(64.dp), contentScale = ContentScale.Fit)
                 Spacer(Modifier.width(Space.m))
                 Column {
-                    Text("$model Help Guide", style = MaterialTheme.typography.titleLargeEmphasized)
-                    Text("Sony's full manual, in your language", style = MaterialTheme.typography.bodyMedium)
+                    Text(stringResource(Res.string.help_guide, model), style = MaterialTheme.typography.titleLargeEmphasized)
+                    Text(stringResource(Res.string.sony_s_full_manual_in_your), style = MaterialTheme.typography.bodyMedium)
                 }
             }
         }
-        SectionHeader("In Hush")
+        SectionHeader(stringResource(Res.string.in_hush))
         SegmentedGroup {
-            ValueRow(0, 2, Icons.Outlined.Slideshow, "Take the tour", "Gestures and buttons, step by step", onClick = onTour)
-            ValueRow(1, 2, Icons.AutoMirrored.Outlined.MenuBook, "How to use", "All of it on one page", onClick = onGuide)
+            ValueRow(0, 2, Icons.Outlined.Slideshow, stringResource(Res.string.take_the_tour), stringResource(Res.string.gestures_and_buttons_step_by_step), onClick = onTour)
+            ValueRow(1, 2, Icons.AutoMirrored.Outlined.MenuBook, stringResource(Res.string.how_to_use), stringResource(Res.string.all_of_it_on_one_page), onClick = onGuide)
         }
-        SectionHeader("Sony support")
+        SectionHeader(stringResource(Res.string.sony_support))
         SegmentedGroup {
             Help.Article.entries.forEachIndexed { i, a ->
                 ValueRow(i, Help.Article.entries.size, ArticleIcons[a] ?: Icons.AutoMirrored.Outlined.HelpOutline, a.title, a.subtitle,
@@ -132,98 +134,6 @@ fun HelpPage(state: HeadphonesState, onGuide: () -> Unit, onTour: () -> Unit, on
 /** Opens one help article from anywhere (the "controls are elsewhere" card, the not-connected placeholder). */
 fun openHelpArticle(context: Context, state: HeadphonesState, article: Help.Article, scope: kotlinx.coroutines.CoroutineScope) {
     scope.launch { Help.open(context, state.modelName ?: "WH-1000XM4", state.firmware, article) }
-}
-
-// ---------------------------------------------------------------------------------------------------------------
-// Backup
-// ---------------------------------------------------------------------------------------------------------------
-
-@Composable
-fun BackupPage(state: HeadphonesState, onClose: () -> Unit) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var history by remember { mutableStateOf(false) }
-    var pending by remember { mutableStateOf<JSONObject?>(null) }
-    val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
-        uri ?: return@rememberLauncherForActivityResult
-        scope.launch {
-            val ok = withContext(Dispatchers.IO) {
-                runCatching {
-                    context.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(Backup.export(context, state, history).toByteArray()) }
-                }.isSuccess
-            }
-            Toast.makeText(context, if (ok) "Backup saved" else "Couldn't save the backup", Toast.LENGTH_SHORT).show()
-        }
-    }
-    val load = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        uri ?: return@rememberLauncherForActivityResult
-        scope.launch {
-            val o = withContext(Dispatchers.IO) { runCatching { Backup.read(context, uri) }.getOrNull() }
-            if (o == null) Toast.makeText(context, "That isn't a Hush backup", Toast.LENGTH_SHORT).show() else pending = o
-        }
-    }
-    FullScreenPage("Backup & restore", onClose) {
-        Text(
-            "One file with your EQ library, scenes, Adaptive Sound Control, places and app profiles, the touch-and-hold " +
-                "action, and the headphones' own settings. Keep it in Drive or move it to a new phone; it's plain JSON, " +
-                "so the laptop helper can read it too.",
-            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = Space.s, vertical = Space.s),
-        )
-        SectionHeader("Back up")
-        SegmentedGroup {
-            SwitchRow(0, 1, Icons.Outlined.Backup, "Include history", "Battery, listening and last location", history) { history = it }
-        }
-        Spacer(Modifier.height(Space.m))
-        Button(onClick = { save.launch("hush-backup-${LocalDate.now()}.json") }, modifier = Modifier.fillMaxWidth().height(56.dp)) {
-            Icon(Icons.Outlined.Download, null); Spacer(Modifier.width(Space.s)); Text("Save backup…")
-        }
-        SectionHeader("Restore")
-        OutlinedButton(onClick = { load.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
-            modifier = Modifier.fillMaxWidth().height(56.dp)) {
-            Icon(Icons.Outlined.Upload, null); Spacer(Modifier.width(Space.s)); Text("Restore from file…")
-        }
-    }
-    pending?.let { o -> RestoreDialog(o, state) { pending = null } }
-}
-
-@Composable
-private fun RestoreDialog(o: JSONObject, state: HeadphonesState, onDone: () -> Unit) {
-    val context = LocalContext.current
-    val s = remember(o) { Backup.summary(o) }
-    val connected = state.phase == Phase.CONNECTED
-    var headset by remember { mutableStateOf(connected && s.hasHeadset) }
-    var history by remember { mutableStateOf(false) }
-    AlertDialog(
-        onDismissRequest = onDone,
-        icon = { Icon(Icons.Outlined.Restore, null) },
-        title = { Text("Restore this backup?") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
-                Text(listOfNotNull(
-                    s.model, DateUtils.getRelativeTimeSpanString(s.created).toString(),
-                    "${s.eqCount} saved EQs", "${s.sceneCount} scenes",
-                ).joinToString(" · "))
-                Text("Your current Hush settings will be replaced.", style = MaterialTheme.typography.bodySmall)
-                if (s.hasHeadset) Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(headset, { headset = it }, enabled = connected)
-                    Text(if (connected) "Also apply headphone settings" else "Connect to apply headphone settings")
-                }
-                if (s.hasInsights) Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(history, { history = it })
-                    Text("Also restore history")
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = {
-                Backup.restore(context, o, headset, history)
-                Toast.makeText(context, "Restored", Toast.LENGTH_SHORT).show()
-                onDone()
-            }) { Text("Restore") }
-        },
-        dismissButton = { TextButton(onClick = onDone) { Text("Cancel") } },
-    )
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -261,7 +171,7 @@ fun TourPage(state: HeadphonesState, onClose: () -> Unit) {
             val scope = rememberCoroutineScope()
             Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars).windowInsetsPadding(WindowInsets.navigationBars)) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = Space.s), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = onClose) { Text("Skip") }
+                    TextButton(onClick = onClose) { Text(stringResource(Res.string.skip)) }
                 }
                 HorizontalPager(pager, Modifier.weight(1f)) { page ->
                     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Space.m)) {
@@ -269,11 +179,11 @@ fun TourPage(state: HeadphonesState, onClose: () -> Unit) {
                             Spacer(Modifier.height(Space.xl))
                             Image(rememberRender(state), null, Modifier.fillMaxWidth().height(260.dp), contentScale = ContentScale.Fit)
                             Spacer(Modifier.height(Space.l))
-                            Text("Get to know your $model", style = MaterialTheme.typography.headlineMediumEmphasized)
+                            Text(stringResource(Res.string.get_to_know_your, model), style = MaterialTheme.typography.headlineMediumEmphasized)
                             Spacer(Modifier.height(Space.s))
                             Text(
-                                if (t.isEmpty()) "Sony's tutorial isn't available right now. You can open it later from Device → Help."
-                                else "${t.size} quick tips from Sony's tutorial: the touch panel, Quick Attention and the CUSTOM button.",
+                                if (t.isEmpty()) stringResource(Res.string.sony_s_tutorial_isn_t_available)
+                                else stringResource(Res.string.quick_tips_from_sony_s_tutorial, t.size),
                                 style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         } else {
@@ -290,7 +200,7 @@ fun TourPage(state: HeadphonesState, onClose: () -> Unit) {
                     }
                     val last = pager.currentPage == pages - 1
                     Button(onClick = { if (last) onClose() else scope.launch { pager.animateScrollToPage(pager.currentPage + 1) } },
-                        modifier = Modifier.height(48.dp)) { Text(if (last) "Done" else "Next") }
+                        modifier = Modifier.height(48.dp)) { Text(if (last) stringResource(Res.string.done) else stringResource(Res.string.next)) }
                 }
             }
         }

@@ -2,6 +2,8 @@
 
 package com.occaecat.hush.apple.earpods
 
+import androidx.compose.ui.res.stringResource
+import com.occaecat.hush.apple.R as Res
 import com.occaecat.hush.ui.*
 
 import android.content.ClipData
@@ -122,30 +124,31 @@ private object AppleLinks {
 // --- Authenticity --------------------------------------------------------------------------------------------------
 
 @Composable
-internal fun Authenticity(state: EarPods.State) {
-    val report = state.report ?: return
+internal fun earPodsAuthenticity(state: EarPods.State): AuthCheck? {
+    val report = state.report ?: return null
     val (verdict, title, body) = when (report.verdict) {
-        EarPodsCheck.Verdict.GENUINE -> Triple(AuthVerdict.GENUINE, "Looks genuine", "Every check matches Apple’s EarPods (USB-C).")
-        EarPodsCheck.Verdict.LIKELY -> Triple(AuthVerdict.LIKELY, "Probably genuine",
-            "Nothing contradicts it so far. Allow USB access for the full check.")
-        EarPodsCheck.Verdict.SUSPICIOUS -> Triple(AuthVerdict.SUSPICIOUS, "Might be a fake",
-            "Some of what these EarPods report doesn’t match Apple’s.")
-        EarPodsCheck.Verdict.NOT_EARPODS -> Triple(AuthVerdict.SUSPICIOUS, "Not EarPods (USB-C)",
-            "This device doesn’t identify itself as Apple EarPods.")
+        EarPodsCheck.Verdict.GENUINE -> Triple(AuthVerdict.GENUINE, stringResource(Res.string.looks_genuine), stringResource(Res.string.every_check_matches_apple_s_earpods))
+        EarPodsCheck.Verdict.LIKELY -> Triple(AuthVerdict.LIKELY, stringResource(Res.string.probably_genuine),
+            stringResource(Res.string.nothing_contradicts_it_so_far_allow))
+        EarPodsCheck.Verdict.SUSPICIOUS -> Triple(AuthVerdict.SUSPICIOUS, stringResource(Res.string.might_be_a_fake),
+            stringResource(Res.string.some_of_what_these_earpods_report))
+        EarPodsCheck.Verdict.NOT_EARPODS -> Triple(AuthVerdict.SUSPICIOUS, stringResource(Res.string.not_earpods_usb_c),
+            stringResource(Res.string.this_device_doesn_t_identify_itself))
     }
-    AuthenticitySection(
+    return AuthCheck(
         verdict, title, body,
         report.items.map { AuthItem(it.title, it.detail, when (it.result) {
             EarPodsCheck.Result.PASS -> true
             EarPodsCheck.Result.FAIL -> false
             EarPodsCheck.Result.UNKNOWN -> null
         }) },
-        "This compares what the EarPods report over USB with a genuine pair. EarPods have no cryptographic " +
-            "authentication, so a perfect copy could still pass; a failed check is the meaningful result. For " +
-            "certainty, check the serial number with Apple.",
-    ) {
-        if (!state.hasAccess) Button(onClick = EarPods::requestAccess) { Text("Allow USB access") }
-    }
+        stringResource(Res.string.this_compares_what_the_earpods_report) +
+            stringResource(Res.string.authentication_so_a_perfect_copy_could) +
+            stringResource(Res.string.certainty_check_the_serial_number_with),
+        actions = if (state.hasAccess) null else ({
+            Button(onClick = EarPods::requestAccess) { Text(stringResource(Res.string.allow_usb_access)) }
+        }),
+    )
 }
 
 // --- Details, remote, docs -----------------------------------------------------------------------------------------
@@ -154,14 +157,14 @@ internal fun Authenticity(state: EarPods.State) {
 internal fun Remote() {
     // From Apple's EarPods (USB-C) user guide; Android maps the remote to the same media keys.
     val rows = listOf(
-        Triple(Icons.Outlined.PlayArrow, "Play or pause", "Press the center button"),
-        Triple(Icons.Outlined.SkipNext, "Next track", "Press twice · press twice and hold to fast-forward"),
-        Triple(Icons.Outlined.SkipPrevious, "Previous track", "Press three times · three times and hold to rewind"),
-        Triple(Icons.Outlined.Call, "Calls", "Press to answer or end · hold to decline"),
-        Triple(Icons.Outlined.RecordVoiceOver, "Assistant", "Press and hold"),
+        Triple(Icons.Outlined.PlayArrow, stringResource(Res.string.play_or_pause), stringResource(Res.string.press_the_center_button)),
+        Triple(Icons.Outlined.SkipNext, stringResource(Res.string.next_track), stringResource(Res.string.press_twice_press_twice_and_hold)),
+        Triple(Icons.Outlined.SkipPrevious, stringResource(Res.string.previous_track), stringResource(Res.string.press_three_times_three_times_and)),
+        Triple(Icons.Outlined.Call, stringResource(Res.string.calls), stringResource(Res.string.press_to_answer_or_end_hold)),
+        Triple(Icons.Outlined.RecordVoiceOver, stringResource(Res.string.assistant), stringResource(Res.string.press_and_hold)),
     )
     Column(ItemWidth) {
-        SectionHeader("Remote")
+        SectionHeader(stringResource(Res.string.remote))
         SegmentedGroup { rows.forEachIndexed { i, (icon, title, value) -> InfoRow(i, rows.size, icon, title, value) } }
     }
 }
@@ -174,22 +177,22 @@ internal fun AppleDocs(state: EarPods.State) {
     }
     data class Doc(val icon: ImageVector, val title: String, val value: String, val url: String, val before: (() -> Unit)? = null)
     val docs = listOf(
-        Doc(Icons.Outlined.Description, "User guide", "PDF from Apple", AppleLinks.GUIDE),
-        Doc(Icons.Outlined.Description, "Manuals and specs", "Apple Support", AppleLinks.MANUALS),
-        Doc(Icons.Outlined.Shield, "Check coverage", if (state.serial != null) "Copies the serial number" else "Needs the serial number",
+        Doc(Icons.Outlined.Description, stringResource(Res.string.user_guide), stringResource(Res.string.pdf_from_apple), AppleLinks.GUIDE),
+        Doc(Icons.Outlined.Description, stringResource(Res.string.manuals_and_specs), stringResource(Res.string.apple_support), AppleLinks.MANUALS),
+        Doc(Icons.Outlined.Shield, stringResource(Res.string.check_coverage), if (state.serial != null) stringResource(Res.string.copies_the_serial_number) else stringResource(Res.string.needs_the_serial_number),
             AppleLinks.COVERAGE) {
             state.serial?.let {
                 context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Serial number", it))
                 Toast.makeText(context, "Serial number copied", Toast.LENGTH_SHORT).show()
             }
         },
-        Doc(Icons.Outlined.Policy, "How Apple verifies accessories", "Apple Platform Security", AppleLinks.VERIFYING),
-        Doc(Icons.Outlined.Hearing, "Hearing health", "Safe listening levels", AppleLinks.SOUND),
-        Doc(Icons.Outlined.VerifiedUser, "Hardware warranty", "Apple Legal", AppleLinks.WARRANTY),
-        Doc(Icons.Outlined.ShoppingBag, "Apple Store", "EarPods (USB-C)", AppleLinks.STORE),
+        Doc(Icons.Outlined.Policy, stringResource(Res.string.how_apple_verifies_accessories), stringResource(Res.string.apple_platform_security), AppleLinks.VERIFYING),
+        Doc(Icons.Outlined.Hearing, stringResource(Res.string.hearing_health), stringResource(Res.string.safe_listening_levels), AppleLinks.SOUND),
+        Doc(Icons.Outlined.VerifiedUser, stringResource(Res.string.hardware_warranty), stringResource(Res.string.apple_legal), AppleLinks.WARRANTY),
+        Doc(Icons.Outlined.ShoppingBag, stringResource(Res.string.apple_store), stringResource(Res.string.earpods_usb_c), AppleLinks.STORE),
     )
     Column(ItemWidth) {
-        SectionHeader("Apple")
+        SectionHeader(stringResource(Res.string.apple))
         SegmentedGroup {
             docs.forEachIndexed { i, d -> ValueRow(i, docs.size, d.icon, d.title, d.value) { d.before?.invoke(); open(d.url) } }
         }

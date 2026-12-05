@@ -2,6 +2,8 @@
 
 package com.occaecat.hush.ui
 
+import androidx.compose.ui.res.stringResource
+import com.occaecat.hush.ui.R as Res
 import android.content.ComponentName
 import android.content.Intent
 import android.graphics.Bitmap
@@ -93,7 +95,7 @@ data class DeviceTrack(
 fun NowPlayingCard(
     modifier: Modifier,
     /** Where the sound comes from, shown above the title. */
-    source: Pair<ImageVector, String> = Icons.Outlined.Smartphone to "This phone",
+    source: Pair<ImageVector, String> = Icons.Outlined.Smartphone to stringResource(Res.string.this_phone),
     /** What the device itself reports, for when the phone's media session isn't readable. */
     fallback: DeviceTrack? = null,
     /** Top-right of the text block (a sleep timer). */
@@ -136,7 +138,7 @@ fun NowPlayingCard(
                             }
                         }
                         Spacer(Modifier.height(2.dp))
-                        Text(title ?: "Nothing playing", style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(title ?: stringResource(Res.string.nothing_playing), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         subtitle?.let {
                             Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
@@ -148,7 +150,7 @@ fun NowPlayingCard(
                 } else Spacer(Modifier.height(Space.m))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                     FilledTonalIconButton(onClick = { m?.previous() ?: fallback?.previous?.invoke() }, modifier = Modifier.size(48.dp)) {
-                        Icon(Icons.Filled.SkipPrevious, "Previous")
+                        Icon(Icons.Filled.SkipPrevious, stringResource(Res.string.previous))
                     }
                     Spacer(Modifier.width(Space.m))
                     // Expressive morph: a soft square while playing, a full pill when paused.
@@ -158,11 +160,11 @@ fun NowPlayingCard(
                         modifier = Modifier.size(width = 80.dp, height = 56.dp),
                         shape = RoundedCornerShape(corner),
                     ) {
-                        Icon(if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (playing) "Pause" else "Play", Modifier.size(28.dp))
+                        Icon(if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (playing) stringResource(Res.string.pause) else stringResource(Res.string.play), Modifier.size(28.dp))
                     }
                     Spacer(Modifier.width(Space.m))
                     FilledTonalIconButton(onClick = { m?.next() ?: fallback?.next?.invoke() }, modifier = Modifier.size(48.dp)) {
-                        Icon(Icons.Filled.SkipNext, "Next")
+                        Icon(Icons.Filled.SkipNext, stringResource(Res.string.next))
                     }
                 }
                 if (volume != null) {
@@ -182,14 +184,14 @@ private fun Artwork(art: Bitmap?, appIcon: Bitmap?, access: Boolean, askAccess: 
     Box {
         Box(
             Modifier.size(72.dp).clip(shape).background(colors.primaryContainer)
-                .then(if (!access) Modifier.clickable(onClickLabel = "Show artwork", onClick = askAccess) else Modifier),
+                .then(if (!access) Modifier.clickable(onClickLabel = stringResource(Res.string.show_artwork), onClick = askAccess) else Modifier),
             contentAlignment = Alignment.Center,
         ) {
             Crossfade(art, label = "art", animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec()) { a ->
-                if (a != null) Image(a.asImageBitmap(), "Artwork", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                if (a != null) Image(a.asImageBitmap(), stringResource(Res.string.artwork), Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                 else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Icon(if (access) Icons.Outlined.MusicNote else Icons.Outlined.AddPhotoAlternate,
-                        if (access) null else "Show artwork", tint = colors.onPrimaryContainer)
+                        if (access) null else stringResource(Res.string.show_artwork), tint = colors.onPrimaryContainer)
                 }
             }
         }
@@ -239,7 +241,7 @@ private fun SeekBar(m: NowPlaying.Media) {
             valueRange = 0f..m.durationMs.toFloat(),
             colors = sliderColors(),
             thumb = { ThinThumb() },
-            track = { ThinTrack(it) },
+            track = { WavyTrack(it, m.playing) },
             modifier = Modifier.height(28.dp),
         )
         Row {
@@ -253,7 +255,7 @@ private fun SeekBar(m: NowPlaying.Media) {
 
 /** A device's own volume in [steps] steps, slim like the seek bar; [onChange] fires while dragging. */
 @Composable
-fun VolumeRow(v: Int, steps: Int, onChange: (Int) -> Unit, label: String = "Headphone volume") {
+fun VolumeRow(v: Int, steps: Int, onChange: (Int) -> Unit, label: String = stringResource(Res.string.headphone_volume)) {
     var drag by remember { mutableFloatStateOf(v.toFloat()) }
     var dragging by remember { mutableStateOf(false) }
     val shown = if (dragging) drag else v.toFloat()
@@ -283,6 +285,25 @@ fun VolumeRow(v: Int, steps: Int, onChange: (Int) -> Unit, label: String = "Head
 @Composable
 private fun ThinThumb() {
     Box(Modifier.size(width = 4.dp, height = 18.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
+}
+
+/**
+ * The seek bar's track: what has played is a wave while the music plays and settles flat when it pauses (Android's
+ * own player does the same). Reduced motion keeps it flat.
+ */
+@Composable
+private fun WavyTrack(st: SliderState, playing: Boolean) {
+    val wave = playing && !com.occaecat.hush.ui.theme.LocalReduceMotion.current
+    val span = (st.valueRange.endInclusive - st.valueRange.start).takeIf { it > 0f } ?: 1f
+    androidx.compose.material3.LinearWavyProgressIndicator(
+        progress = { ((st.value - st.valueRange.start) / span).coerceIn(0f, 1f) },
+        modifier = Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.primary,
+        trackColor = MaterialTheme.colorScheme.secondaryContainer,
+        gapSize = 4.dp,
+        stopSize = 0.dp,
+        amplitude = { if (wave) 1f else 0f },
+    )
 }
 
 @Composable

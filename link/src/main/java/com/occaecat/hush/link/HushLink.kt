@@ -22,6 +22,16 @@ object HushLink {
     /** Declared in res/values/wear.xml of each app. */
     const val PHONE_CAPABILITY = "hush_phone"
     const val WATCH_CAPABILITY = "hush_watch"
+
+    /**
+     * Ids of on/off features the watch knows a glyph for (any other toggle gets a generic one). A module that has
+     * the same feature gives its [com.occaecat.hush.link.Snapshot.Toggle] the same id.
+     */
+    const val TOGGLE_UPSCALING = "dsee"
+    const val TOGGLE_SPEAK_TO_CHAT = "stc"
+
+    /** The ambient level's top when a message doesn't say: Sony's 20 steps, what the first watch build assumed. */
+    const val DEFAULT_AMBIENT_MAX = 20
 }
 
 /** Everything the watch surfaces (app, tile, complications) needs about one headset, from either route. */
@@ -33,9 +43,9 @@ data class Snapshot(
     val mode: NoiseMode? = null,
     /** The noise modes this headset has, in display order; empty = no noise control. */
     val modes: List<NoiseMode> = NoiseMode.entries,
-    val ambientLevel: Int = 20,
+    val ambientLevel: Int = HushLink.DEFAULT_AMBIENT_MAX,
     /** The top of the ambient level; null = the ambient mode has no level. */
-    val ambientMax: Int? = 20,
+    val ambientMax: Int? = HushLink.DEFAULT_AMBIENT_MAX,
     /** Let voices through in ambient mode; null when the headset has no such option. */
     val voiceFocus: Boolean? = null,
     /** The headset's own on/off features (Speak-to-Chat, upscaling…), as the widgets show them. */
@@ -100,8 +110,8 @@ data class Snapshot(
             fun objects(k: String) = o.optJSONArray(k)?.let { a -> List(a.length()) { a.getJSONObject(it) } }
             // An older phone sends Sony's fields: two fixed switches and bare preset numbers.
             val legacyToggles = listOfNotNull(
-                bool("dseeAuto")?.let { Toggle("dsee", "DSEE Extreme", it) },
-                bool("speakToChat")?.let { Toggle("stc", "Speak-to-Chat", it) },
+                bool("dseeAuto")?.let { Toggle(HushLink.TOGGLE_UPSCALING, "DSEE Extreme", it) },
+                bool("speakToChat")?.let { Toggle(HushLink.TOGGLE_SPEAK_TO_CHAT, "Speak-to-Chat", it) },
             )
             val legacyPresets = o.optJSONArray("eqPresets")?.let { a -> List(a.length()) { "${a.getInt(it)}" } }.orEmpty()
             Snapshot(
@@ -112,8 +122,9 @@ data class Snapshot(
                 mode = str("mode")?.let(NoiseMode::valueOf),
                 modes = o.optJSONArray("modes")?.let { a -> List(a.length()) { NoiseMode.valueOf(a.getString(it)) } }
                     ?: NoiseMode.entries,
-                ambientLevel = o.optInt("ambientLevel", 20),
-                ambientMax = if (o.has("modes")) int("ambientMax") else 20,
+                ambientLevel = o.optInt("ambientLevel", HushLink.DEFAULT_AMBIENT_MAX),
+                // A phone that lists its modes also says whether there is a level; an older one always had 20.
+                ambientMax = if (o.has("modes")) int("ambientMax") else HushLink.DEFAULT_AMBIENT_MAX,
                 voiceFocus = bool("voiceFocus"),
                 toggles = objects("toggles")?.map { Toggle(it.getString("id"), it.getString("label"), it.getBoolean("on")) }
                     ?: legacyToggles,
@@ -181,8 +192,8 @@ sealed interface Command {
                 "focus" -> SetVoiceFocus(o.getBoolean("v"))
                 "toggle" -> SetToggle(o.getString("id"), o.getBoolean("v"))
                 // An older watch.
-                "stc" -> SetToggle("stc", o.getBoolean("v"))
-                "dsee" -> SetToggle("dsee", o.getBoolean("v"))
+                "stc" -> SetToggle(HushLink.TOGGLE_SPEAK_TO_CHAT, o.getBoolean("v"))
+                "dsee" -> SetToggle(HushLink.TOGGLE_UPSCALING, o.getBoolean("v"))
                 "eq" -> SetEqPreset(o.getString("v"))
                 else -> null
             }

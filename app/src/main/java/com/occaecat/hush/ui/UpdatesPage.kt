@@ -2,6 +2,8 @@
 
 package com.occaecat.hush.ui
 
+import androidx.compose.ui.res.stringResource
+import com.occaecat.hush.R as Res
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -100,8 +102,8 @@ fun UpdatesPage(app: AppUpdateUi, firmware: Firmware?, deviceTitle: String, onCl
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val fwChecking = firmware?.checking() == true
-    FullScreenPage("Updates", onClose) {
-        SectionHeader("Hush", top = Space.s)
+    FullScreenPage(stringResource(Res.string.updates), onClose) {
+        SectionHeader(stringResource(Res.string.hush), top = Space.s)
         AppSection(app)
         if (firmware != null) {
             SectionHeader(deviceTitle)
@@ -115,8 +117,7 @@ fun UpdatesPage(app: AppUpdateUi, firmware: Firmware?, deviceTitle: String, onCl
                 if (firmware != null) scope.launch { firmware.recheck(context) }
             },
             modifier = Modifier.align(Alignment.CenterHorizontally),
-        ) { Text(if (app.checking || fwChecking) "Checking…" else "Check again") }
-        Spacer(Modifier.height(Space.l))
+        ) { Text(if (app.checking || fwChecking) stringResource(Res.string.checking) else stringResource(Res.string.check_again)) }
     }
 }
 
@@ -141,14 +142,14 @@ private fun AppSection(ui: AppUpdateUi) {
         busy = ui.checking && !ui.checked,
         highlight = r.available,
         title = when {
-            r.available -> "Version ${release!!.version} is available"
-            ui.failed && !ui.checked -> "Couldn't reach GitHub"
-            !ui.checked -> "Checking GitHub…"
-            release == null -> "No releases yet"
-            else -> "Up to date"
+            r.available -> stringResource(Res.string.version_is_available, release!!.version)
+            ui.failed && !ui.checked -> stringResource(Res.string.couldn_t_reach_github)
+            !ui.checked -> stringResource(Res.string.checking_github)
+            release == null -> stringResource(Res.string.no_releases_yet)
+            else -> stringResource(Res.string.up_to_date)
         },
         detail = listOfNotNull(
-            "Installed ${r.installed}",
+            stringResource(Res.string.installed, r.installed),
             release?.version?.takeIf { !r.available }?.let { "latest $it" },
             release?.sizeBytes?.takeIf { r.available }?.let { "%.1f MB".format(it / 1_048_576f) },
         ).joinToString(" · "),
@@ -157,7 +158,7 @@ private fun AppSection(ui: AppUpdateUi) {
             Spacer(Modifier.height(Space.m))
             when (val i = install) {
                 is AppUpdate.Install.Downloading -> {
-                    Text(i.fraction?.let { "Downloading · ${(it * 100).toInt()}%" } ?: "Downloading…",
+                    Text(i.fraction?.let { stringResource(Res.string.downloading_2, (it * 100).toInt()) } ?: stringResource(Res.string.downloading),
                         style = MaterialTheme.typography.labelLarge)
                     Spacer(Modifier.height(Space.s))
                     val f = i.fraction
@@ -165,7 +166,7 @@ private fun AppSection(ui: AppUpdateUi) {
                     else LinearWavyProgressIndicator(Modifier.fillMaxWidth())
                 }
                 AppUpdate.Install.Verifying, AppUpdate.Install.Installing -> {
-                    Text(if (install == AppUpdate.Install.Verifying) "Checking the download…" else "Installing…",
+                    Text(if (install == AppUpdate.Install.Verifying) stringResource(Res.string.checking_the_download) else stringResource(Res.string.installing),
                         style = MaterialTheme.typography.labelLarge)
                     Spacer(Modifier.height(Space.s))
                     LinearWavyProgressIndicator(Modifier.fillMaxWidth())
@@ -181,14 +182,14 @@ private fun AppSection(ui: AppUpdateUi) {
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Icon(Icons.Outlined.Download, null, Modifier.size(18.dp)); Spacer(Modifier.width(Space.s))
-                            Text(if (i is AppUpdate.Install.Failed) "Try again" else "Download and install")
+                            Text(if (i is AppUpdate.Install.Failed) stringResource(Res.string.try_again) else stringResource(Res.string.download_and_install))
                         }
                     } else {
-                        Text("Android asks once before an app may install updates for itself.",
+                        Text(stringResource(Res.string.android_asks_once_before_an_app),
                             style = MaterialTheme.typography.bodySmall)
                         Spacer(Modifier.height(Space.s))
                         Button(onClick = { settings.launch(AppUpdate.unknownSourcesSettings(context)) }, Modifier.fillMaxWidth()) {
-                            Text("Allow updates from Hush")
+                            Text(stringResource(Res.string.allow_updates_from_hush))
                         }
                     }
                 }
@@ -196,7 +197,7 @@ private fun AppSection(ui: AppUpdateUi) {
         }
     }
     release?.notes?.let { notes ->
-        SectionHeader(if (r.available) "What's new in ${release.version}" else "In this version", top = Space.m)
+        SectionHeader(if (r.available) stringResource(Res.string.what_s_new_in, release.version) else stringResource(Res.string.in_this_version), top = Space.m)
         Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow) {
             Column(Modifier.padding(Space.m)) {
                 Text(plainNotes(notes), style = MaterialTheme.typography.bodyMedium)
@@ -204,22 +205,30 @@ private fun AppSection(ui: AppUpdateUi) {
                     onClick = { openUrl(context, release.pageUrl) },
                     modifier = Modifier.align(Alignment.End),
                 ) {
-                    Text("Release page"); Spacer(Modifier.width(Space.xs)); Icon(Icons.Outlined.OpenInNew, null, Modifier.size(16.dp))
+                    Text(stringResource(Res.string.release_page)); Spacer(Modifier.width(Space.xs)); Icon(Icons.Outlined.OpenInNew, null, Modifier.size(16.dp))
                 }
             }
         }
     }
 }
 
-/** GitHub release notes are Markdown; the page shows them as plain text. */
-private fun plainNotes(md: String) = md.lines().joinToString("\n") { line ->
-    line.trimEnd()
-        .replace(Regex("^#{1,6}\\s*"), "")
-        .replace(Regex("^\\s*[-*]\\s+"), "• ")
-        .replace(Regex("\\*\\*(.+?)\\*\\*"), "$1")
-        .replace(Regex("`([^`]+)`"), "$1")
-        .replace(Regex("\\[([^]]+)]\\([^)]+\\)"), "$1")
-}.replace(Regex("\n{3,}"), "\n\n").trim()
+/**
+ * GitHub release notes are Markdown; the page shows them as plain text. A first heading that only says "What's new"
+ * is dropped: the section's own header already says it.
+ */
+internal fun plainNotes(md: String): String {
+    val lines = md.lines().dropWhile { it.isBlank() }
+    val first = lines.firstOrNull().orEmpty()
+    val heading = first.startsWith("#") && first.trimStart('#').trim().replace('’', '\'').equals("what's new", ignoreCase = true)
+    return (if (heading) lines.drop(1) else lines).joinToString("\n") { line ->
+        line.trimEnd()
+            .replace(Regex("^#{1,6}\\s*"), "")
+            .replace(Regex("^\\s*[-*]\\s+"), "• ")
+            .replace(Regex("\\*\\*(.+?)\\*\\*"), "$1")
+            .replace(Regex("`([^`]+)`"), "$1")
+            .replace(Regex("\\[([^]]+)]\\([^)]+\\)"), "$1")
+    }.replace(Regex("\n{3,}"), "\n\n").trim()
+}
 
 private fun openUrl(context: android.content.Context, url: String) {
     runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }

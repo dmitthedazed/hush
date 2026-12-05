@@ -37,6 +37,7 @@ import androidx.graphics.shapes.Morph
 import androidx.graphics.shapes.RoundedPolygon
 import androidx.graphics.shapes.toPath
 import kotlinx.coroutines.launch
+import com.occaecat.hush.ui.theme.LocalReduceMotion
 
 /*
  * Hush's motion vocabulary on top of MotionScheme.expressive(): things squish when pressed and spring back past
@@ -49,6 +50,7 @@ private fun <T> wobbly(stiffness: Float = Spring.StiffnessMediumLow) = spring<T>
 
 /** Shrinks while [interaction] is pressed and wobbles back on release. */
 fun Modifier.squishy(interaction: InteractionSource, pressedScale: Float = 0.94f): Modifier = composed {
+    if (LocalReduceMotion.current) return@composed this
     val pressed by interaction.collectIsPressedAsState()
     val s by animateFloatAsState(
         if (pressed) pressedScale else 1f,
@@ -60,6 +62,7 @@ fun Modifier.squishy(interaction: InteractionSource, pressedScale: Float = 0.94f
 
 /** A hop each time [selected] turns on: squashed down, then springs up past full size. */
 fun Modifier.hopOnSelect(selected: Boolean): Modifier = composed {
+    if (LocalReduceMotion.current) return@composed this
     val s = remember { Animatable(1f) }
     var first by remember { mutableStateOf(true) }
     LaunchedEffect(selected) {
@@ -91,13 +94,21 @@ fun Modifier.morphingBlob(shape: RoundedPolygon, color: Color, spinMillis: Int =
             progress.animateTo(1f, spring(dampingRatio = 0.4f, stiffness = Spring.StiffnessLow))
         }
         val morph = remember(from, to) { Morph(from, to) }
-        val loop = rememberInfiniteTransition(label = "blob")
-        val angle by loop.animateFloat(0f, 360f, infiniteRepeatable(tween(spinMillis, easing = LinearEasing)), label = "spin")
-        val breath by loop.animateFloat(
-            0.96f, if (breathe) 1.02f else 0.96f,
-            infiniteRepeatable(tween(2_600, easing = androidx.compose.animation.core.FastOutSlowInEasing), RepeatMode.Reverse),
-            label = "breath",
-        )
+        // Reduced motion: the blob still changes shape with the mode, but neither turns nor breathes (and so costs no
+        // frames while the page is still).
+        val still = LocalReduceMotion.current
+        // The turning and breathing are read in the draw phase only: a frame redraws the blob, nothing recomposes.
+        val angle: androidx.compose.runtime.State<Float>?
+        val breath: androidx.compose.runtime.State<Float>?
+        if (still) { angle = null; breath = null } else {
+            val loop = rememberInfiniteTransition(label = "blob")
+            angle = loop.animateFloat(0f, 360f, infiniteRepeatable(tween(spinMillis, easing = LinearEasing)), label = "spin")
+            breath = loop.animateFloat(
+                0.96f, if (breathe) 1.02f else 0.96f,
+                infiniteRepeatable(tween(2_600, easing = androidx.compose.animation.core.FastOutSlowInEasing), RepeatMode.Reverse),
+                label = "breath",
+            )
+        }
         val androidPath = remember { android.graphics.Path() }
         drawBehind {
             val side = minOf(size.width, size.height)
@@ -107,8 +118,8 @@ fun Modifier.morphingBlob(shape: RoundedPolygon, color: Color, spinMillis: Int =
             val path = androidPath.asComposePath()
             val c = androidx.compose.ui.geometry.Offset(side / 2f, side / 2f)
             translate((size.width - side) / 2f, (size.height - side) / 2f) {
-                rotate(angle, pivot = c) {
-                    scale(1.14f * breath * kick.value, pivot = c) {
+                rotate(angle?.value ?: 0f, pivot = c) {
+                    scale(1.14f * (breath?.value ?: 1f) * kick.value, pivot = c) {
                         // Polygons are normalised to 0..1.
                         scale(side, side, pivot = androidx.compose.ui.geometry.Offset.Zero) { drawPath(path, color) }
                     }

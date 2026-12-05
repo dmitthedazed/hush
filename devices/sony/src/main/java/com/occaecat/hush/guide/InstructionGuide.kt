@@ -70,7 +70,7 @@ object InstructionGuide {
     private fun get(url: String): Pair<String, String>? {
         var u = URL(url)
         repeat(5) {
-            val c = u.openConnection() as HttpURLConnection
+            val c = com.occaecat.hush.net.Online.open(u)
             c.instanceFollowRedirects = false
             c.connectTimeout = 10_000; c.readTimeout = 15_000
             try {
@@ -114,7 +114,7 @@ object InstructionGuide {
         val f = File(File(context.cacheDir, "guide").apply { mkdirs() }, name)
         if (f.length() > 0) return@withContext f
         runCatching {
-            val c = URL(url).openConnection() as HttpURLConnection
+            val c = com.occaecat.hush.net.Online.open(url)
             c.connectTimeout = 10_000; c.readTimeout = 30_000
             try {
                 if (c.responseCode != 200) return@runCatching null

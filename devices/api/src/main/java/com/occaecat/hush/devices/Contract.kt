@@ -31,9 +31,25 @@ object Contract {
             if (n.providedBy == Source.PHONE) add("noise: the phone can't cancel noise; report what the device does")
         }
         c.equalizer?.let { eq -> dupes(eq.presets.value.flatMap { g -> g.presets.map { it.id } }).forEach { add("equalizer: preset id $it is used twice") } }
+        c.multipoint?.let { m ->
+            if (m.providedBy != Source.DEVICE) add("multipoint: only the headphones know their hosts")
+            m.state.value?.let { addAll(check(it)) }
+        }
         c.quick?.let { q ->
             dupes(q.modes.value.map { it.id }).forEach { add("quick: mode id $it is used twice") }
             dupes(q.toggles.value.map { it.id }).forEach { add("quick: toggle id $it is used twice") }
+        }
+    }
+
+    fun check(m: MultipointState): List<String> = buildList {
+        dupes(m.hosts.map { it.id }).forEach { add("multipoint: host id $it is used twice") }
+        m.hosts.filter { it.name.isBlank() }.forEach { add("multipoint: host ${it.id} has no name") }
+        m.hosts.filter { it.playing && !it.connected }.forEach { add("multipoint: host ${it.id} plays but is not connected") }
+        if (m.hosts.count { it.playing } > 1) add("multipoint: more than one host is playing")
+        if (m.hosts.count { it.thisPhone } > 1) add("multipoint: more than one host is this phone")
+        m.maxConnected?.let { max ->
+            if (max < 1) add("multipoint: maxConnected is $max")
+            if (m.connected.size > max) add("multipoint: ${m.connected.size} hosts connected, only $max fit")
         }
     }
 

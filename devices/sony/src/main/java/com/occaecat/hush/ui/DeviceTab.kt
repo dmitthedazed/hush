@@ -2,6 +2,8 @@
 
 package com.occaecat.hush.ui
 
+import androidx.compose.ui.res.stringResource
+import com.occaecat.hush.sony.R as Res
 import com.occaecat.hush.assistant.Assistant
 import com.occaecat.hush.assistant.Assistants
 import com.occaecat.hush.mdr.PeerDevice
@@ -36,6 +38,7 @@ import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridScope
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.LooksTwo
 import androidx.compose.material.icons.outlined.Favorite
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.outlined.Backup
@@ -93,7 +96,7 @@ import com.occaecat.hush.HeadphonesController
 import com.occaecat.hush.Phase
 import com.occaecat.hush.mdr.v1.FunctionType
 
-/** What Sony's device sections open: dialogs, the guide, help, backup, insights. */
+/** What Sony's device sections open: dialogs, the guide, help, the headset check. */
 class SonyDeviceUi {
     val dialogs = DialogState()
     var guide by mutableStateOf(false)
@@ -108,7 +111,6 @@ internal fun LazyStaggeredGridScope.sonyDevice(state: HeadphonesState, vm: Headp
         val hasConnection = state.peers != null || state.has(FunctionType.PAIRING_DEVICE_MANAGEMENT_CLASSIC_BT) ||
             state.generalSettings.values.any { it.title == "MULTIPOINT_SETTING" }
         if (hasConnection) item { ConnectionSection(state, vm, busy, dialogs, ItemWidth) }
-        if (state.modelName != null || state.protocolV2) item { SonyAuthenticity(state) }
     }
     item { SonyBackground(ItemWidth) }
 }
@@ -128,10 +130,10 @@ private fun SonyBackground(modifier: Modifier) {
     }
     if (exempt) return
     Column(modifier) {
-        SectionHeader("Background", top = Space.s)
+        SectionHeader(stringResource(Res.string.background), top = Space.s)
         SegmentedGroup {
-            ValueRow(0, 1, Icons.Outlined.PowerSettingsNew, "Connect from the background",
-                "Lets the tile and Bluetooth settings start Hush. Tap to allow") {
+            ValueRow(0, 1, Icons.Outlined.PowerSettingsNew, stringResource(Res.string.connect_from_the_background),
+                stringResource(Res.string.lets_the_tile_and_bluetooth_settings)) {
                 runCatching {
                     context.startActivity(
                         android.content.Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
@@ -146,7 +148,6 @@ private fun SonyBackground(modifier: Modifier) {
 /** Sony's rows in the shared About group. */
 internal fun sonyAbout(ui: SonyDeviceUi, state: HeadphonesState, debuggable: Boolean) = listOfNotNull(
     com.occaecat.hush.devices.AboutRow(Icons.AutoMirrored.Outlined.HelpOutline, "Help", "Guide, tour and Sony support") { ui.page = "help" },
-    com.occaecat.hush.devices.AboutRow(Icons.Outlined.Backup, "Backup & restore", "Move Hush to a new phone") { ui.page = "backup" },
     // The WH-1000XM4 is the model Hush was built on; every other one gets the self test.
     if (debuggable || state.modelName?.contains("WH-1000XM4", ignoreCase = true) != true) {
         com.occaecat.hush.devices.AboutRow(Icons.Outlined.FactCheck, "Headset check", "Test this model and email the results") { ui.page = "check" }
@@ -161,7 +162,6 @@ internal fun SonyDeviceOverlays(state: HeadphonesState, ui: SonyDeviceUi) = with
         null -> {}
         "help" -> HelpPage(state, onGuide = { page = null; guide = true }, onTour = { page = "tour" }) { page = null }
         "tour" -> TourPage(state) { page = null }
-        "backup" -> BackupPage(state) { page = null }
         "check" -> HeadsetCheckPage(state) { page = null }
         else -> {}
     }
@@ -174,39 +174,39 @@ internal fun RowScope.SonyCardActions(state: HeadphonesState, vm: HeadphonesCont
     val name = state.modelName ?: state.displayName
     val pad = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp)
     val live = state.phase == Phase.CONNECTED || state.phase == Phase.CONNECTING || state.phase == Phase.RECONNECTING
-    FilledTonalButton(onClick = { if (live) vm.disconnect() else state.address?.let(vm::connect) }, Modifier.weight(1f), contentPadding = pad) {
+    FilledTonalButton(onClick = { if (live) vm.release() else state.address?.let(vm::connect) }, Modifier.weight(1f), contentPadding = pad) {
         Icon(if (live) Icons.Outlined.LinkOff else Icons.Outlined.Link, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp))
-        Text(if (live) "Disconnect" else "Connect", maxLines = 1)
+        Text(if (live) stringResource(Res.string.disconnect) else stringResource(Res.string.connect), maxLines = 1)
     }
     if (state.phase == Phase.CONNECTED) FilledTonalButton(onClick = { confirm = true }, Modifier.weight(1f), contentPadding = pad) {
-        Icon(Icons.Outlined.PowerSettingsNew, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Turn off", maxLines = 1)
+        Icon(Icons.Outlined.PowerSettingsNew, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(stringResource(Res.string.power_off), maxLines = 1)
     }
-    if (confirm) ConfirmDialog("Turn on the headphones with their power button to use them again.",
-        onConfirm = { vm.powerOff() }, onDismiss = { confirm = false }, title = "Turn off $name?", confirm = "Turn off")
+    if (confirm) ConfirmDialog(stringResource(Res.string.turn_on_the_headphones_with_their),
+        onConfirm = { vm.powerOff() }, onDismiss = { confirm = false }, title = stringResource(Res.string.turn_off_2, name), confirm = stringResource(Res.string.power_off))
 }
 
 /**
  * Multipoint and pairing. The XM4 doesn't report its other connections (no PAIRING_DEVICE_MANAGEMENT function),
  * but it does take Sound Connect's pairing-mode command, so a second source can be paired from here; headsets
- * that do report their paired sources get the full list with connect / disconnect / unpair.
+ * that do report their paired sources list them on the shared Connected devices page ([SonyMultipoint]).
  */
 @Composable
 private fun ConnectionSection(state: HeadphonesState, vm: HeadphonesController, busy: Boolean, dialogs: DialogState, modifier: Modifier) {
     val multipoint = state.generalSettings.values.firstOrNull { it.title == "MULTIPOINT_SETTING" }
     val mpOn = multipoint?.let { state.generalValues[it.id] }
     val peers = state.peers
+    // Who is connected right now: the shell's page, opened from here so everything about multipoint is in one place.
+    val hostsRow = com.occaecat.hush.devices.LocalConnectedDevicesRow.current
     Column(modifier) {
-        SectionHeader("Connection", top = Space.s)
+        SectionHeader(stringResource(Res.string.multipoint), top = Space.s)
         SegmentedGroup {
             val rows = buildList<@Composable (Int, Int) -> Unit> {
+                if (hostsRow != null) add { i, n -> hostsRow(i, n) }
                 if (multipoint != null && mpOn != null) add { i, n ->
-                    SwitchRow(i, n, Icons.Outlined.Devices, Labels.gsTitle(multipoint.title), Labels.gsSupporting(multipoint.title),
+                    SwitchRow(i, n, Icons.Outlined.LooksTwo, Labels.gsTitle(multipoint.title), Labels.gsSupporting(multipoint.title),
                         mpOn, enabled = !busy && state.generalEnabled[multipoint.id] != false) { v ->
                         dialogs.confirmReconnect(if (v) "LDAC cannot be used while this is on." else null) { vm.setGeneralSetting(multipoint.id, v) }
                     }
-                }
-                peers?.forEach { p ->
-                    add { i, n -> PeerRow(i, n, p, p.order == state.peerPlayback && p.connected, state.address, vm, dialogs) }
                 }
                 // Pairing mode is a table-2 peripheral command: only for headsets with source management or multipoint.
                 if (state.has(FunctionType.PAIRING_DEVICE_MANAGEMENT_CLASSIC_BT) || multipoint != null) add { i, n ->
@@ -232,84 +232,26 @@ private fun ConnectionSection(state: HeadphonesState, vm: HeadphonesController, 
                         },
                         supportingContent = {
                             Text(
-                                if (state.pairingMode) "Discoverable now — pick ${state.modelName ?: "the headphones"} in the other device's Bluetooth settings. Tap to stop."
-                                else if (mpOn == false) "Needs multipoint — tap to turn it on first"
-                                else "Another phone, tablet or laptop",
+                                if (state.pairingMode) stringResource(Res.string.pairing_mode_hint, state.modelName ?: stringResource(Res.string.the_headphones))
+                                else if (mpOn == false) stringResource(Res.string.needs_multipoint_tap_to_turn_it)
+                                else stringResource(Res.string.another_phone_tablet_or_laptop),
                             )
                         },
                         trailingContent = if (state.pairingMode) null else {
                             { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) }
                         },
-                        content = { Text(if (state.pairingMode) "Pairing mode on" else "Pair a new device") },
+                        content = { Text(if (state.pairingMode) stringResource(Res.string.pairing_mode_on) else stringResource(Res.string.pair_a_new_device)) },
                     )
                 }
             }
             rows.forEachIndexed { i, r -> r(i, rows.size) }
         }
         if (peers == null && mpOn == true) {
-            Text(
-                "These headphones don't report which other devices are connected; the one playing gets the sound.",
+            Text(stringResource(Res.string.these_headphones_don_t_report_which),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = Space.m, vertical = Space.s),
             )
         }
-        state.peerResult?.let { (code, addr) ->
-        val text = when (code) {
-            0x00 -> "Disconnected"; 0x01 -> "Couldn't disconnect"; 0x10 -> "Connected"; 0x11 -> "Couldn't connect"
-            0x20 -> "Removed"; 0x21 -> "Couldn't remove"; else -> null
-        }
-        if (text != null) {
-            val name = peers?.firstOrNull { it.address.equals(addr, ignoreCase = true) }?.name ?: addr
-            Text("$text: $name", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.padding(horizontal = Space.m))
-        }
-        LaunchedEffect(code, addr) {
-            kotlinx.coroutines.delay(4_000)
-            vm.clearPeerResult()
-        }
     }
-    }
-}
-
-@Composable
-private fun PeerRow(
-    index: Int, count: Int, p: PeerDevice, playing: Boolean, phoneAddress: String?, vm: HeadphonesController, dialogs: DialogState,
-) {
-    var menu by remember { mutableStateOf(false) }
-    var removing by remember { mutableStateOf(false) }
-    if (removing) ConfirmDialog(
-        "${p.name} will have to pair again to connect.",
-        onConfirm = { vm.unpairPeer(p.address) },
-        onDismiss = { removing = false },
-        title = "Remove ${p.name}?",
-        confirm = "Remove",
-    )
-    val isThisPhone = phoneAddress != null && p.address.equals(phoneAddress, ignoreCase = true)
-    SegmentedListItem(
-        onClick = { if (p.connected) vm.disconnectPeer(p.address) else vm.connectPeer(p.address) },
-        shapes = segShapes(index = index, count = count),
-        colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-        leadingContent = { LeadIcon(if (p.connected) Icons.Outlined.BluetoothConnected else Icons.Outlined.Bluetooth, enabled = p.connected) },
-        supportingContent = {
-            Text(listOfNotNull(
-                if (p.connected) "Connected" else "Not connected",
-                "playing".takeIf { playing },
-                "this phone".takeIf { isThisPhone },
-            ).joinToString(" · "))
-        },
-        trailingContent = {
-            Box {
-                IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, "More") }
-                DropdownMenu(menu, { menu = false }) {
-                    DropdownMenuItem(
-                        text = { Text(if (p.connected) "Disconnect" else "Connect") },
-                        onClick = { menu = false; if (p.connected) vm.disconnectPeer(p.address) else vm.connectPeer(p.address) },
-                    )
-                    DropdownMenuItem(text = { Text("Remove from headphones") }, onClick = { menu = false; removing = true })
-                }
-            }
-        },
-        content = { Text(p.name) },
-    )
 }

@@ -23,12 +23,14 @@ android {
     buildFeatures {
         compose = true
     }
+    testOptions.unitTests.isReturnDefaultValues = true
 }
 
 dependencies {
     // Play services pulls in an old Fragment; ActivityResult needs 1.3+ (lint InvalidFragmentVersionForActivityResult).
     implementation("androidx.fragment:fragment:1.8.6")
-    implementation(project(":devices:sony-core"))
+    // Every brand that runs on a watch (Brands), the contract and the phone link; never a brand by name.
+    implementation(project(":devices:all"))
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.core.ktx)
@@ -53,6 +55,8 @@ dependencies {
     implementation(libs.kotlinx.coroutines.play.services)
     implementation(libs.wear.tooling.preview)
     debugImplementation(libs.wear.compose.ui.tooling)
+    testImplementation(libs.junit)
+    testImplementation(libs.json)
     debugImplementation(libs.androidx.compose.ui.tooling)
     debugImplementation(libs.wear.tiles.renderer)
     debugImplementation(libs.wear.tiles.tooling.preview)

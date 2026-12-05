@@ -2,6 +2,8 @@
 
 package com.occaecat.hush.ui
 
+import androidx.compose.ui.res.stringResource
+import com.occaecat.hush.R as Res
 import kotlinx.coroutines.launch
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
@@ -86,8 +88,8 @@ fun SleepTimerChip(modifier: Modifier = Modifier) {
     LaunchedEffect(st) { while (st is SleepTimer.State.Counting) { now = System.currentTimeMillis(); delay(15_000) } }
     val label = when (val s = st) {
         is SleepTimer.State.Counting -> "${((s.endsAt - now + 59_999) / 60_000).coerceAtLeast(1)} min"
-        SleepTimer.State.EndOfTrack -> "End of track"
-        SleepTimer.State.Fading -> "Fading…"
+        SleepTimer.State.EndOfTrack -> stringResource(Res.string.end_of_track)
+        SleepTimer.State.Fading -> stringResource(Res.string.fading)
         SleepTimer.State.Off -> null
     }
     Surface(
@@ -96,7 +98,7 @@ fun SleepTimerChip(modifier: Modifier = Modifier) {
         contentColor = if (label != null) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
     ) {
         Row(Modifier.padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Outlined.Bedtime, "Sleep timer", Modifier.size(14.dp))
+            Icon(Icons.Outlined.Bedtime, stringResource(Res.string.sleep_timer), Modifier.size(14.dp))
             if (label != null) {
                 Spacer(Modifier.width(6.dp))
                 Text(label, style = MaterialTheme.typography.labelMedium)
@@ -127,7 +129,7 @@ private fun SleepTimerSheet(onClose: () -> Unit) {
     ModalBottomSheet(onDismissRequest = onClose, sheetState = sheet,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
         Column(Modifier.padding(horizontal = Space.m).navigationBarsPadding()) {
-            Text("Sleep timer", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = Space.s))
+            Text(stringResource(Res.string.sleep_timer), style = MaterialTheme.typography.headlineSmallEmphasized, modifier = Modifier.padding(start = Space.s))
             val t = SleepTimer.target
             val noun = t?.noun ?: "headphones"
             val canOff = t?.canPowerOff == true
@@ -151,21 +153,21 @@ private fun SleepTimerSheet(onClose: () -> Unit) {
                 FilledTonalButton(
                     onClick = { SleepTimer.startEndOfTrack(context); dismiss() },
                     modifier = Modifier.weight(1f).height(52.dp),
-                ) { Text(if (st == SleepTimer.State.EndOfTrack) "End of track ✓" else "End of track") }
+                ) { Text(if (st == SleepTimer.State.EndOfTrack) stringResource(Res.string.end_of_track_2) else stringResource(Res.string.end_of_track)) }
                 Button(
                     onClick = { SleepTimer.start(context, hours * 60 + minutes); dismiss() },
                     enabled = hours * 60 + minutes > 0,
                     modifier = Modifier.weight(1f).height(52.dp),
-                ) { Text("Start") }
+                ) { Text(stringResource(Res.string.start)) }
             }
             if (canOff) Row(Modifier.padding(top = Space.m), verticalAlignment = Alignment.CenterVertically) {
-                Text("Turn off the $noun", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                Switch(powerOff, { powerOff = it; SleepTimer.setPowerOffWhenDone(context, it) })
+                Text(stringResource(Res.string.turn_off_the, noun), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                HushSwitch(powerOff, { powerOff = it; SleepTimer.setPowerOffWhenDone(context, it) })
             }
             if (st != SleepTimer.State.Off) Row(Modifier.padding(top = Space.m), horizontalArrangement = Arrangement.spacedBy(Space.s)) {
-                if (st is SleepTimer.State.Counting) OutlinedButton(onClick = { SleepTimer.extend(context, 15) }, modifier = Modifier.weight(1f)) { Text("+15 min") }
+                if (st is SleepTimer.State.Counting) OutlinedButton(onClick = { SleepTimer.extend(context, 15) }, modifier = Modifier.weight(1f)) { Text(stringResource(Res.string.s_15_min)) }
                 OutlinedButton(onClick = { SleepTimer.cancel(); dismiss() }, modifier = Modifier.weight(1f)) {
-                    Icon(Icons.Outlined.Close, null, Modifier.size(18.dp)); Spacer(Modifier.width(Space.s)); Text("Turn off timer")
+                    Icon(Icons.Outlined.Close, null, Modifier.size(18.dp)); Spacer(Modifier.width(Space.s)); Text(stringResource(Res.string.turn_off_timer))
                 }
             }
             Spacer(Modifier.height(Space.m))

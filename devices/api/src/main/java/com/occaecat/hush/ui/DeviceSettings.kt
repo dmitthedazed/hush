@@ -2,6 +2,8 @@
 
 package com.occaecat.hush.ui
 
+import androidx.compose.ui.res.stringResource
+import com.occaecat.hush.devices.R as Res
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -16,6 +18,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -83,12 +86,13 @@ fun NoiseControlCard(noise: NoiseControl, ui: NoiseUi, modifier: Modifier) {
                     checked = on,
                     onCheckedChange = { noise.setMode(m.id) },
                     interactionSource = press,
-                    modifier = Modifier.weight(1f).height(72.dp).squishy(press, 0.92f).semantics { role = Role.RadioButton },
+                    // At least 72dp; a large font scale makes the label taller and the button grows with it instead of clipping.
+                    modifier = Modifier.weight(1f).heightIn(min = 72.dp).squishy(press, 0.92f).semantics { role = Role.RadioButton },
                     colors = ToggleButtonDefaults.toggleButtonColors(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                         contentColor = MaterialTheme.colorScheme.onSurface,
                     ),
-                    contentPadding = PaddingValues(horizontal = Space.s),
+                    contentPadding = PaddingValues(horizontal = Space.s, vertical = Space.s),
                     shapes = when (i) {
                         0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
                         modes.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
@@ -142,9 +146,9 @@ fun NoiseControlCard(noise: NoiseControl, ui: NoiseUi, modifier: Modifier) {
                         LeadIcon(Icons.Outlined.RecordVoiceOver)
                         Spacer(Modifier.width(Space.m))
                         Column(Modifier.weight(1f)) {
-                            Text("Focus on voice", style = MaterialTheme.typography.bodyLarge)
+                            Text(stringResource(Res.string.focus_on_voice), style = MaterialTheme.typography.bodyLarge)
                         }
-                        Switch(checked = focus, onCheckedChange = noise::setVoiceFocus)
+                        HushSwitch(checked = focus, onCheckedChange = noise::setVoiceFocus)
                     }
                 }
             }

@@ -2,6 +2,8 @@
 
 package com.occaecat.hush.ui
 
+import androidx.compose.ui.res.stringResource
+import com.occaecat.hush.sony.R as Res
 import android.graphics.ImageDecoder
 import android.graphics.drawable.AnimatedImageDrawable
 import android.graphics.drawable.Drawable
@@ -65,22 +67,22 @@ fun GuidePage(state: HeadphonesState, onClose: () -> Unit) {
         failed = t.isNullOrEmpty()
     }
 
-    FullScreenPage("How to use", onClose) {
+    FullScreenPage(stringResource(Res.string.how_to_use), onClose) {
         when {
             failed -> Column(Modifier.fillMaxWidth().padding(top = Space.xl), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("Couldn't load the guide for $model", style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(Res.string.couldn_t_load_the_guide_for, model), style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(Space.xs))
-                Text("Sony serves it online. Check the connection and try again.",
+                Text(stringResource(Res.string.sony_serves_it_online_check_the),
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(Space.m))
-                FilledTonalButton(onClick = { topics = null; attempt++ }) { Text("Try again") }
+                FilledTonalButton(onClick = { topics = null; attempt++ }) { Text(stringResource(Res.string.try_again)) }
             }
             topics == null -> Box(Modifier.fillMaxWidth().padding(top = Space.xl), contentAlignment = Alignment.Center) {
                 LoadingIndicator(Modifier.size(56.dp))
             }
             else -> Column(verticalArrangement = Arrangement.spacedBy(Space.m), modifier = Modifier.padding(bottom = Space.l)) {
                 topics!!.forEach { TopicCard(it) }
-                Text("From Sony's Help Guide for $model.", style = MaterialTheme.typography.bodySmall,
+                Text(stringResource(Res.string.from_sony_s_help_guide_for, model), style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = Space.s))
             }
         }

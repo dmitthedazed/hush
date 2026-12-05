@@ -62,7 +62,7 @@ object FirmwareCheck {
         }
 
     private fun download(url: String): ByteArray {
-        val c = URL(url).openConnection() as HttpURLConnection
+        val c = com.occaecat.hush.net.Online.open(url)
         c.connectTimeout = 10_000; c.readTimeout = 20_000
         try {
             if (c.responseCode == 404 || c.responseCode == 403) throw NoSuchService()

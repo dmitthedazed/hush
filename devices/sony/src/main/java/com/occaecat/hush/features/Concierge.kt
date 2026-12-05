@@ -34,7 +34,7 @@ object Concierge {
             .put("productSet", JSONObject().put("products", JSONArray().put(JSONObject()
                 .put("modelName", model)
                 .put("metadata", JSONObject().put("connected", "true").apply { firmware?.let { put("fwVer", it) } }))))
-        val c = URL(ENDPOINT).openConnection() as HttpURLConnection
+        val c = com.occaecat.hush.net.Online.open(ENDPOINT)
         c.connectTimeout = 10_000; c.readTimeout = 15_000
         c.requestMethod = "POST"
         c.doOutput = true

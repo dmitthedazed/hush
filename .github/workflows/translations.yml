@@ -1,0 +1,42 @@
+# Sends the English strings to Crowdin and pulls finished translations back into values-<lang> as a pull request.
+# Needs the repository secrets CROWDIN_PROJECT_ID and CROWDIN_PERSONAL_TOKEN (docs/TRANSLATING.md); without them the
+# job is skipped, so forks stay green.
+name: Translations
+
+on:
+  push:
+    branches: [main]
+    paths: ['**/src/main/res/values/strings.xml', 'crowdin.yml']
+  schedule:
+    - cron: '17 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  crowdin:
+    runs-on: ubuntu-latest
+    env:
+      CROWDIN_PROJECT_ID: ${{ secrets.CROWDIN_PROJECT_ID }}
+      CROWDIN_PERSONAL_TOKEN: ${{ secrets.CROWDIN_PERSONAL_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Sync with Crowdin
+        if: env.CROWDIN_PROJECT_ID != '' && env.CROWDIN_PERSONAL_TOKEN != ''
+        uses: crowdin/github-action@v2
+        with:
+          upload_sources: true
+          upload_translations: false
+          download_translations: true
+          # Only strings a proofreader approved, and no half-translated files: missing strings fall back to English.
+          export_only_approved: true
+          skip_untranslated_strings: true
+          localization_branch_name: translations
+          create_pull_request: true
+          pull_request_title: 'Translations from Crowdin'
+          pull_request_body: 'Pulled by the Translations workflow. Android falls back to English for anything not translated yet.'
+          commit_message: 'Translations from Crowdin'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

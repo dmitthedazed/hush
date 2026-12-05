@@ -2,6 +2,8 @@
 
 package com.occaecat.hush.ui
 
+import androidx.compose.ui.res.stringResource
+import com.occaecat.hush.R as Res
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Badge
 import androidx.compose.material.icons.outlined.Bluetooth
@@ -57,7 +59,7 @@ fun DeviceDetailsSheet(groups: List<DetailGroup>, onClose: () -> Unit) {
     ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Space.m).navigationBarsPadding()) {
-            Text("Device details", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = Space.s))
+            Text(stringResource(Res.string.device_details), style = MaterialTheme.typography.headlineSmallEmphasized, modifier = Modifier.padding(start = Space.s))
             groups.forEach { g ->
                 SectionHeader(g.title)
                 SegmentedGroup {
@@ -105,7 +107,7 @@ private fun HiddenRow(index: Int, count: Int, r: Detail) {
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = androidx.compose.ui.Modifier.align(androidx.compose.ui.Alignment.CenterVertically))
                 IconButton(onClick = { clipboard.setText(AnnotatedString(value)) }) {
-                    Icon(Icons.Outlined.ContentCopy, "Copy ${r.title.lowercase()}")
+                    Icon(Icons.Outlined.ContentCopy, stringResource(Res.string.copy, r.title.lowercase()))
                 }
             }
         },

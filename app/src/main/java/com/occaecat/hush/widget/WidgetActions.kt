@@ -21,7 +21,7 @@ class SetModeAction : ActionCallback {
             val c = DeviceModules.controller(device)
             val q = c.quick
             when {
-                !c.state.value.connected -> c.reconnect()
+                !c.state.value.connected -> { com.occaecat.hush.AppExit.reopened(); c.reconnect() }
                 q == null -> {}
                 parameters[ModeKey] != null -> q.setMode(parameters[ModeKey]!!)
                 else -> q.cycleMode()

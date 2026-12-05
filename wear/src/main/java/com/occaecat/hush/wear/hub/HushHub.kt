@@ -15,21 +15,19 @@ import com.google.android.gms.wearable.DataItem
 import com.google.android.gms.wearable.DataMapItem
 import com.google.android.gms.wearable.Node
 import com.google.android.gms.wearable.Wearable
-import com.occaecat.hush.HeadphonesController
-import com.occaecat.hush.HeadphonesState
-import com.occaecat.hush.PairedDevice
 import com.occaecat.hush.Phase
+import com.occaecat.hush.devices.Device
 import com.occaecat.hush.link.Command
 import com.occaecat.hush.link.HushLink
-import com.occaecat.hush.link.NoiseMode
 import com.occaecat.hush.link.Snapshot
-import com.occaecat.hush.link.apply
-import com.occaecat.hush.link.toSnapshot
+import com.occaecat.hush.link.run
+import com.occaecat.hush.link.snapshots
 import com.occaecat.hush.wear.complication.BatteryComplicationService
 import com.occaecat.hush.wear.complication.NoiseComplicationService
 import com.occaecat.hush.wear.tile.HushTileService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -38,17 +36,16 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 
-/** Which side holds the headset's control channel. */
-enum class Route { WATCH, PHONE }
-
-/** The user's choice; [AUTO] picks per situation. */
-enum class RoutePref { AUTO, WATCH, PHONE }
+/** Headphones the watch can drive itself: its own pair, and the ones a brand module sees paired with the watch. */
+data class WatchUnit(val key: String, val name: String)
 
 data class HubState(
     /** What every surface shows: the active route's view of the headset. */
@@ -57,8 +54,9 @@ data class HubState(
     val pref: RoutePref = RoutePref.AUTO,
     val phoneReachable: Boolean = false,
     val phoneName: String? = null,
-    /** Headsets bonded to the watch itself, for the standalone route. */
-    val watchPaired: List<PairedDevice> = emptyList(),
+    /** The watch's own pair first, then what else it could take, for the standalone route. */
+    val watchUnits: List<WatchUnit> = emptyList(),
+    /** The [WatchUnit.key] of the pair the watch drives itself; null when it has none. */
     val watchHeadset: String? = null,
     val watchError: String? = null,
 ) {
@@ -67,20 +65,34 @@ data class HubState(
 }
 
 /**
- * The watch's single source of truth. It merges two routes to the headset and decides which one to use:
+ * The watch's single source of truth. It merges two routes to the headset and decides which one to use
+ * (Routing.kt):
  *
- * - **Companion** — the phone runs Hush and owns the RFCOMM session; the watch mirrors its state from the Data
+ * - **Companion** — the phone runs Hush and owns the control channel; the watch mirrors its state from the Data
  *   Layer and sends commands as messages. Cheapest on the watch battery.
- * - **Standalone** — the watch opens the Sony MDR channel itself with the shared [HeadphonesController], for when
+ * - **Standalone** — the watch opens the channel itself through the brand's own module ([WatchDevices]), for when
  *   the phone is away, off, or the headset is paired only with the watch.
  *
- * In [RoutePref.AUTO] a live watch session wins, then a reachable phone, then the watch's own saved headset.
+ * Both routes speak [Snapshot] and [Command] (DeviceLink.kt maps any brand's controller onto them), so nothing
+ * above this class knows which route, or which brand, it is looking at.
  */
 class HushHub private constructor(private val app: Application) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val prefs = app.getSharedPreferences("hush_wear", Context.MODE_PRIVATE)
-    val local: HeadphonesController = HeadphonesController.get(app)
+
+    /** The watch's own pair as the directory sees it: the device, its link view, and why it last failed. */
+    private data class Watch(val device: Device? = null, val snapshot: Snapshot = Snapshot(), val failure: String? = null)
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val watch: StateFlow<Watch> = WatchDevices.current.flatMapLatest { device ->
+        if (device == null) flowOf(Watch()) else WatchDevices.controller(device).let { c ->
+            combine(c.snapshots(device.moduleId), c.state) { snapshot, state -> Watch(device, snapshot, state.failure) }
+        }
+    }.stateIn(scope, SharingStarted.Eagerly, Watch())
+
+    /** The standalone session alone, whatever the route: what [SessionService] keeps alive and shows. */
+    val watchSnapshot: StateFlow<Snapshot> = watch.map { it.snapshot }.stateIn(scope, SharingStarted.Eagerly, Snapshot())
 
     private val pref = MutableStateFlow(
         runCatching { RoutePref.valueOf(prefs.getString(PREF_ROUTE, null) ?: "") }.getOrDefault(RoutePref.AUTO)
@@ -91,52 +103,44 @@ class HushHub private constructor(private val app: Application) {
     /** Debug builds only (DemoReceiver): stands in for a phone-relayed headset to exercise every surface. */
     private val demo = MutableStateFlow(prefs.getString(PREF_DEMO, null)?.let(Snapshot::fromJson))
 
+    private val units: StateFlow<List<WatchUnit>> = combine(WatchDevices.devices, WatchDevices.found) { own, found ->
+        own.map { WatchUnit(it.key, it.name) } + found.map { WatchUnit(it.key, it.name) }
+    }.stateIn(scope, SharingStarted.Eagerly, emptyList())
+
     val state: StateFlow<HubState> =
-        combine(local.state, phoneSnapshot, phoneNode, pref, demo) { l, p, node, pr, d ->
-            val merged = merge(l, p, node, pr)
+        combine(combine(watch, units, ::Pair), phoneSnapshot, phoneNode, pref, demo) { (w, u), p, node, pr, d ->
+            val merged = merge(w, u, p, node, pr)
             if (d == null) merged else merged.copy(snapshot = d, route = Route.PHONE, phoneReachable = true, phoneName = "Demo phone")
         }
             .stateIn(scope, SharingStarted.Eagerly, HubState())
 
-    private fun merge(l: HeadphonesState, phone: Snapshot?, node: Node?, pr: RoutePref): HubState {
-        val localLive = l.phase == Phase.CONNECTING || l.phase == Phase.CONNECTED || l.phase == Phase.RECONNECTING
+    private fun merge(w: Watch, units: List<WatchUnit>, phone: Snapshot?, node: Node?, pr: RoutePref): HubState {
         val reachable = node != null
-        val route = when (pr) {
-            RoutePref.WATCH -> Route.WATCH
-            RoutePref.PHONE -> Route.PHONE
-            RoutePref.AUTO -> when {
-                localLive -> Route.WATCH
-                reachable -> Route.PHONE
-                l.address != null -> Route.WATCH
-                else -> Route.PHONE
-            }
-        }
-        val snapshot = when (route) {
-            Route.WATCH -> l.toSnapshot()
-            // The last synced item is stale once the phone is gone; keep the name, drop the live bits.
-            Route.PHONE -> if (reachable) phone ?: Snapshot() else Snapshot(name = phone?.name, hasAddress = phone?.hasAddress == true)
-        }
+        val route = chooseRoute(pr, watchLive = w.snapshot.live, phoneReachable = reachable, watchHasHeadset = w.device != null)
         return HubState(
-            snapshot = snapshot,
+            snapshot = when (route) {
+                Route.WATCH -> w.snapshot
+                Route.PHONE -> phoneView(reachable, phone)
+            },
             route = route,
             pref = pr,
             phoneReachable = reachable,
             phoneName = node?.displayName,
-            watchPaired = l.paired,
-            watchHeadset = l.address,
-            watchError = l.error.takeIf { l.phase == Phase.FAILED },
+            watchUnits = units,
+            watchHeadset = w.device?.key,
+            watchError = w.failure,
         )
     }
 
     init {
         // Never let the watch grab the headset behind the phone's back.
         scope.launch {
-            state.map { it.pref == RoutePref.WATCH || (it.pref == RoutePref.AUTO && !it.phoneReachable) }
-                .distinctUntilChanged().collect { local.autoReconnect = it }
+            state.map { watchMayReconnect(it.pref, it.phoneReachable) }
+                .distinctUntilChanged().collect(WatchDevices::setAutoReconnect)
         }
         // A standalone session keeps the process alive and shows as an Ongoing Activity.
         scope.launch {
-            local.state.map { it.phase != Phase.IDLE && it.phase != Phase.FAILED }.distinctUntilChanged().collect { live ->
+            watchSnapshot.map { it.phase != Phase.IDLE && it.phase != Phase.FAILED }.distinctUntilChanged().collect { live ->
                 if (live) SessionService.start(app) else SessionService.stop(app)
             }
         }
@@ -209,17 +213,21 @@ class HushHub private constructor(private val app: Application) {
         }
         val s = state.value
         when (s.route) {
-            Route.WATCH -> {
-                if (c == Command.Connect && !hasBluetoothPermission()) return
-                local.apply(c)
-            }
-            Route.PHONE -> {
-                // Auto: with the phone away, fall back to the watch's own headset for a connect.
-                if (!s.phoneReachable && s.pref == RoutePref.AUTO && c == Command.Connect && s.watchHeadset != null) {
-                    if (hasBluetoothPermission()) local.connectSaved()
-                } else sendToPhone(c)
-            }
+            Route.WATCH -> runOnWatch(c)
+            Route.PHONE ->
+                if (connectFallsBackToWatch(s.pref, s.phoneReachable, s.watchHeadset != null, c)) runOnWatch(c) else sendToPhone(c)
         }
+    }
+
+    /** Runs [c] on the watch's own pair. A connect goes through the brand's module, which knows how to open it. */
+    private fun runOnWatch(c: Command) {
+        val device = watch.value.device ?: return
+        val controller = WatchDevices.controller(device)
+        if (c != Command.Connect) return controller.run(c)
+        if (!hasBluetoothPermission()) return
+        WatchDevices.open(device)
+        // Opening is a no-op for a pair the module already holds; a connect the user asked for still goes out.
+        controller.run(c)
     }
 
     /** Survives process death so a demo session stays up while testing by hand. */
@@ -231,21 +239,27 @@ class HushHub private constructor(private val app: Application) {
     fun setPref(p: RoutePref) {
         prefs.edit().putString(PREF_ROUTE, p.name).apply()
         // Hand the headset over cleanly: one side at a time holds the control channel.
-        if (p == RoutePref.PHONE) local.disconnect()
+        if (p == RoutePref.PHONE) watch.value.device?.let { WatchDevices.controller(it).disconnect() }
         pref.value = p
     }
 
-    /** The user picked a headset bonded to the watch: go standalone with it. */
-    fun pickWatchHeadset(address: String) {
+    /** The user picked headphones paired with the watch ([WatchUnit.key]): go standalone with them. */
+    fun pickWatchHeadset(key: String) {
         if (!hasBluetoothPermission()) return
         if (pref.value == RoutePref.PHONE) setPref(RoutePref.AUTO)
-        local.pick(address)
+        val own = WatchDevices.devices.value
+        val device = own.firstOrNull { it.key == key }
+            ?: WatchDevices.found.value.firstOrNull { it.key == key }?.let(WatchDevices::add)
+            ?: return
+        // The watch keeps one pair of its own.
+        own.filter { it.key != key }.forEach(WatchDevices::remove)
+        WatchDevices.open(device)
     }
 
-    fun forgetWatchHeadset() = local.forget()
+    fun forgetWatchHeadset() = WatchDevices.devices.value.forEach(WatchDevices::remove)
 
     fun refreshPaired() {
-        if (hasBluetoothPermission()) local.refreshPaired()
+        if (hasBluetoothPermission()) WatchDevices.scan(app)
     }
 
     fun hasBluetoothPermission() =
@@ -263,19 +277,4 @@ class HushHub private constructor(private val app: Application) {
                 instance ?: HushHub(context.applicationContext as Application).also { instance = it }
             }
     }
-}
-
-/** The phone's answer before it arrives, so taps on a relayed route feel local. */
-private fun Snapshot.optimistic(c: Command): Snapshot = when (c) {
-    is Command.SetMode -> copy(mode = c.mode)
-    is Command.SetAmbientLevel -> copy(mode = NoiseMode.AMBIENT, ambientLevel = c.level)
-    is Command.SetVoiceFocus -> copy(voiceFocus = c.on)
-    is Command.SetToggle -> copy(toggles = toggles.map { if (it.id == c.id) it.copy(on = c.on) else it })
-    is Command.SetEqPreset -> copy(eqPreset = c.id)
-    Command.CycleNoise -> copy(
-        mode = modes.getOrNull((modes.indexOf(mode) + 1) % modes.size.coerceAtLeast(1)) ?: mode
-    )
-    Command.Connect -> if (connected) this else copy(phase = Phase.CONNECTING)
-    Command.Disconnect -> copy(phase = Phase.IDLE)
-    Command.Refresh -> this
 }

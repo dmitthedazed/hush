@@ -2,6 +2,8 @@
 
 package com.occaecat.hush.ui
 
+import androidx.compose.ui.res.stringResource
+import com.occaecat.hush.sony.R as Res
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -86,7 +88,7 @@ class SonySoundUi {
     var fyeOpen by mutableStateOf(false)
 }
 
-/** Sony's cards on the shared Sound page: personal tuning, automation, sound quality. */
+/** Sony's cards on the shared Sound page: tuning by ear. Sound quality is a settings group ([sonySettings]). */
 internal fun LazyStaggeredGridScope.sonySound(state: HeadphonesState, vm: HeadphonesController, ui: SonySoundUi) = with(ui) {
     val connected = state.phase == Phase.CONNECTED || state.phase == Phase.RECONNECTING
     if (!connected) return@with
@@ -95,61 +97,21 @@ internal fun LazyStaggeredGridScope.sonySound(state: HeadphonesState, vm: Headph
         // Find Your Equalizer uses Sound Connect's tables for the standard six bands only.
         val fye = eq.bands.size == Labels.sixBands.size
         Column(ItemWidth) {
-            SectionHeader("Tune by ear", top = Space.s)
+            SectionHeader(stringResource(Res.string.tune_by_ear), top = Space.s)
             SegmentedGroup {
                 val rows = listOfNotNull("fye".takeIf { fye }, "hearing".takeIf { fye })
                 rows.forEachIndexed { i, r ->
                     when (r) {
                         "fye" -> ValueRow(
-                            i, rows.size, Icons.Outlined.Hearing, "Find Your Equalizer",
+                            i, rows.size, Icons.Outlined.Hearing, stringResource(Res.string.find_your_equalizer),
                             null,
                             onClick = { fyeOpen = true },
                         )
                         "hearing" -> ValueRow(
-                            i, rows.size, Icons.Outlined.GraphicEq, "Hearing test",
-                            "Even out the bands you hear less",
+                            i, rows.size, Icons.Outlined.GraphicEq, stringResource(Res.string.hearing_test),
+                            stringResource(Res.string.even_out_the_bands_you_hear),
                             onClick = { page = "hearing" },
                         )
-                    }
-                }
-            }
-        }
-    }
-    val rows = listOfNotNull(
-        state.dseeAuto?.let { "dsee" },
-        state.soundQualityPreferConnection?.let { "mode" },
-    )
-    if (rows.isNotEmpty()) item {
-        Column(ItemWidth) {
-            SectionHeader("Sound quality", top = Space.s)
-            SegmentedGroup {
-                rows.forEachIndexed { i, r ->
-                    when (r) {
-                        "dsee" -> SwitchRow(
-                            i, rows.size, Icons.Outlined.AutoAwesome, Labels.upscaling[state.upscalingType ?: 0x02] ?: "DSEE",
-                            if (state.dseeActive) "Upscaling compressed audio now" else "Restores detail in compressed audio",
-                            state.dseeAuto == true, onCheckedChange = vm::setDsee,
-                        )
-                        "mode" -> {
-                            val options = listOfNotNull(
-                                0 to "Prioritize sound quality", 1 to "Prioritize stable connection",
-                                (2 to "LE Audio (low latency, beta)").takeIf { vm.canUseLowLatencyMode },
-                            )
-                            val current = when {
-                                state.soundQualityLowLatency -> 2
-                                state.soundQualityPreferConnection == true -> 1
-                                else -> 0
-                            }
-                            ValueRow(
-                                i, rows.size, Icons.Outlined.Compress, "Bluetooth connection quality",
-                                options.first { it.first == current }.second,
-                                enabled = !state.audioSettling,
-                            ) {
-                                dialogs.choice = Choice("Bluetooth connection quality", options, current) { v ->
-                                    dialogs.confirmReconnect { if (v == 2) vm.setLowLatencyMode() else vm.setSoundQualityMode(v == 1) }
-                                }
-                            }
-                        }
                     }
                 }
             }

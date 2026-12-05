@@ -41,6 +41,18 @@ interface DeviceController {
     /** Battery, listening and last-seen history; null when the device isn't tracked. */
     val insights: com.occaecat.hush.features.Insights.Profile? get() = null
 
+    /** Headphones of this kind can join Google's Find Hub network (Fast Pair), so the Find page links there. */
+    val findHub: Boolean get() = false
+
+    /** The hosts the headphones are connected to; null when they don't report them. */
+    val multipoint: Multipoint? get() = null
+
+    /**
+     * The device draws the shell's "Connected devices" row ([LocalConnectedDevicesRow]) in a section of its own
+     * (next to its multipoint switch), so the shell doesn't list it a second time.
+     */
+    val placesConnectedDevices: Boolean get() = false
+
     /** Extra switches scenes and automation can set; null when there are none. */
     val sceneSwitches: SceneSwitches? get() = null
 
@@ -66,18 +78,25 @@ interface DeviceController {
     @Composable
     fun Gate(content: @Composable () -> Unit) = content()
 
-    /** Device-only cards on Listen, between the status banners and the player (noise control, scenes…). */
+    /** Device-only cards on Listen, right under the status banners and above noise control (connection trouble…). */
     fun listenSections(scope: LazyStaggeredGridScope) {}
 
     /** Device-only cards on Sound, after presets and AutoEq (sound tools, automation…). */
     fun soundSections(scope: LazyStaggeredGridScope) {}
 
-    /** Device-only cards on Device, between the device card and About (buttons, authenticity, remote…). */
+    /** Device-only cards on Device, between the device card and About (buttons, multipoint, remote…). */
     fun deviceSections(scope: LazyStaggeredGridScope) {}
 
     /** Buttons in the device card's action row, before the shared "Remove" (connect, turn off). */
     @Composable
     fun androidx.compose.foundation.layout.RowScope.CardActions() {}
+
+    /**
+     * Whether the device is what it says it is, when the brand can tell; null when it can't. The shell shows it as a
+     * row of the About group that opens the checks. Composed while that group shows, so it may check online.
+     */
+    @Composable
+    fun authenticity(): com.occaecat.hush.ui.AuthCheck? = null
 
     /** More rows in the About group (help, backup, the maker's documentation). */
     val aboutRows: List<AboutRow> get() = emptyList()
@@ -98,6 +117,9 @@ interface DeviceController {
     /** Drop the connection (the watch's Disconnect); a device without one ignores it. */
     fun disconnect() {}
 
+    /** Switch the headphones off, for a shell that draws its own button (TV); null when they can't be told to. */
+    val powerOff: (() -> Unit)? get() = null
+
     /** A picture of one earbud or the case, shown by its battery gauge; null = the part's letter. */
     @androidx.compose.runtime.Composable
     fun partImage(part: BatteryPart): androidx.compose.ui.graphics.painter.Painter? = null
@@ -108,12 +130,21 @@ interface DeviceController {
     /** What a tap on a widget opens; null = the app. */
     fun panelIntent(context: android.content.Context): android.content.Intent? = null
 
+    /**
+     * A question the headphones raise by themselves ("Reconnect to switch codec?"), for a shell that draws its own
+     * dialogs (TV). The phone's [Gate] shows the same prompt its own way; null when the device never asks.
+     */
+    val prompt: StateFlow<Prompt?>? get() = null
+
     /** A page id from a deep link the shared UI should open ("updates"); consumed once read. */
     val openPage: StateFlow<String?>? get() = null
     fun consumeOpenPage() {}
 }
 
 enum class Connection { CONNECTED, CONNECTING, RECONNECTING, DISCONNECTED }
+
+/** See [DeviceController.prompt]. [dismiss] null = there is nothing to refuse, only to acknowledge. */
+data class Prompt(val message: String, val confirm: String, val dismiss: String?, val answer: (accepted: Boolean) -> Unit)
 
 data class DeviceState(
     val name: String,
@@ -149,6 +180,8 @@ data class DeviceState(
     val model: String? = null,
     /** Small marks under the name in the hero (codec, DSEE…). */
     val heroChips: List<HeroChip> = emptyList(),
+    /** Why the last attempt to connect failed, while disconnected; null when it simply isn't connected. */
+    val failure: String? = null,
 ) {
     val connected get() = connection == Connection.CONNECTED || connection == Connection.RECONNECTING
 

@@ -2,6 +2,8 @@
 
 package com.occaecat.hush.ui
 
+import com.occaecat.hush.ui.R as Res
+import androidx.compose.ui.res.stringResource
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -53,6 +55,8 @@ import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Insights
+import androidx.compose.material.icons.outlined.Insights
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.Settings
@@ -67,11 +71,13 @@ import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.MediumFlexibleTopAppBar
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.WideNavigationRail
+import androidx.compose.material3.WideNavigationRailItem
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.ShortNavigationBar
+import androidx.compose.material3.ShortNavigationBarItem
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -97,10 +103,12 @@ import androidx.compose.ui.zIndex
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 
-enum class Tab(val label: String, val icon: ImageVector, val selectedIcon: ImageVector) {
-    LISTEN("Listen", Icons.Outlined.Headphones, Icons.Filled.Headphones),
-    SOUND("Sound", Icons.Outlined.GraphicEq, Icons.Filled.GraphicEq),
-    DEVICE("Device", Icons.Outlined.Settings, Icons.Filled.Settings),
+enum class Tab(@param:androidx.annotation.StringRes val label: Int, val icon: ImageVector, val selectedIcon: ImageVector) {
+    LISTEN(Res.string.tab_listen, Icons.Outlined.Headphones, Icons.Filled.Headphones),
+    SOUND(Res.string.tab_sound, Icons.Outlined.GraphicEq, Icons.Filled.GraphicEq),
+    DEVICE(Res.string.tab_device, Icons.Outlined.Settings, Icons.Filled.Settings),
+    /** Only shown when the app passes an Activity page (the feature has its own switch). */
+    ACTIVITY(Res.string.tab_activity, Icons.Outlined.Insights, Icons.Filled.Insights),
 }
 
 
@@ -120,9 +128,14 @@ fun DeviceShell(
     statusPane: (@Composable (Modifier) -> Unit)? = null,
     /** The picked tab, when the app keeps it (so switching devices stays on the same tab). */
     tabState: androidx.compose.runtime.MutableState<Tab>? = null,
+    /** The Activity tab's page; null leaves the tab out. */
+    activity: (@Composable () -> Unit)? = null,
 ) {
     val own = rememberSaveable { mutableStateOf(Tab.LISTEN) }
     var tab by tabState ?: own
+    val tabs = Tab.entries.filter { it != Tab.ACTIVITY || activity != null }
+    // The feature was switched off while its tab was open.
+    if (tab !in tabs) tab = Tab.LISTEN
     LaunchedEffect(openDevice) { if (openDevice != null) tab = Tab.DEVICE }
     val layout = LocalLayout.current
 
@@ -143,37 +156,45 @@ fun DeviceShell(
                 Tab.LISTEN -> listen()
                 Tab.SOUND -> sound()
                 Tab.DEVICE -> device()
+                Tab.ACTIVITY -> activity?.invoke()
             }
         }
     }
 
+    // A tick under the finger when the destination really changes.
+    val haptic = LocalHapticFeedback.current
+    val pick: (Tab) -> Unit = { t ->
+        if (t != tab) {
+            haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
+            tab = t
+        }
+    }
     val top = layout.tabletopTop?.takeIf { statusPane != null }
     when {
         top != null -> Column(Modifier.fillMaxSize()) {
             // Lying flat: a glanceable status above the hinge, the controls on the lower half.
             statusPane!!(Modifier.fillMaxWidth().height(top))
-            BottomBarLayout(tab, { tab = it }, content, Modifier.weight(1f))
+            BottomBarLayout(tabs, tab, pick, content, Modifier.weight(1f))
         }
         layout.rail -> Row(Modifier.fillMaxSize()) {
-            NavigationRail(
-                header = {
-                    if (!layout.compactHeight) {
-                        ShapeBadge(Icons.Filled.Headphones, size = 56.dp, polygon = MaterialShapes.Cookie7Sided,
-                            modifier = Modifier.padding(vertical = Space.m))
-                    }
-                },
+            // The expressive rail, collapsed: icons over labels, centred on short windows so they stay in reach.
+            WideNavigationRail(
+                header = if (layout.compactHeight) null else ({
+                    ShapeBadge(Icons.Filled.Headphones, size = 56.dp, polygon = MaterialShapes.Cookie7Sided,
+                        modifier = Modifier.padding(vertical = Space.m))
+                }),
+                arrangement = if (layout.compactHeight) Arrangement.Center else Arrangement.Top,
                 modifier = Modifier.windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Start)),
             ) {
-                if (layout.compactHeight) Spacer(Modifier.weight(1f))
-                Tab.entries.forEach { t ->
-                    NavigationRailItem(
+                tabs.forEach { t ->
+                    WideNavigationRailItem(
                         selected = tab == t,
-                        onClick = { tab = t },
+                        onClick = { pick(t) },
                         icon = { Icon(if (tab == t) t.selectedIcon else t.icon, null, Modifier.hopOnSelect(tab == t)) },
-                        label = { Text(t.label) },
+                        label = { Text(stringResource(t.label)) },
+                        railExpanded = false,
                     )
                 }
-                if (layout.compactHeight) Spacer(Modifier.weight(1f))
             }
             // The bottom inset goes into the list's content padding so cards scroll behind the gesture bar.
             content(
@@ -185,24 +206,25 @@ fun DeviceShell(
                     )
             )
         }
-        else -> BottomBarLayout(tab, { tab = it }, content, Modifier.fillMaxSize())
+        else -> BottomBarLayout(tabs, tab, pick, content, Modifier.fillMaxSize())
     }
 }
 
 @Composable
-private fun BottomBarLayout(tab: Tab, onTab: (Tab) -> Unit, content: @Composable (Modifier) -> Unit, modifier: Modifier) {
+private fun BottomBarLayout(tabs: List<Tab>, tab: Tab, onTab: (Tab) -> Unit, content: @Composable (Modifier) -> Unit, modifier: Modifier) {
     Scaffold(
         modifier = modifier,
         contentWindowInsets = WindowInsets(0),
         bottomBar = {
-            // 80dp bar on surfaceContainer; it pads itself for the gesture area so the colour runs to the edge.
-            NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
-                Tab.entries.forEach { t ->
-                    NavigationBarItem(
+            // The expressive 64dp bar on surfaceContainer; it pads itself for the gesture area so the colour runs to
+            // the edge.
+            ShortNavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
+                tabs.forEach { t ->
+                    ShortNavigationBarItem(
                         selected = tab == t,
                         onClick = { onTab(t) },
                         icon = { Icon(if (tab == t) t.selectedIcon else t.icon, null, Modifier.hopOnSelect(tab == t)) },
-                        label = { Text(t.label) },
+                        label = { Text(stringResource(t.label)) },
                     )
                 }
             }

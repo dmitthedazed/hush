@@ -23,6 +23,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Opening Hush ends "closed completely": the background may connect again.
+        AppExit.reopened()
         enableEdgeToEdge()
         route(intent)
         if (com.occaecat.hush.devices.DeviceRegistry.items.value.isNotEmpty()) HushTileService.offer(this)
@@ -33,6 +35,12 @@ class MainActivity : ComponentActivity() {
             (demoModel != null || intent.getBooleanExtra("demo", false))
         setContent {
             HushTheme {
+                // The bars' icons follow the app's theme, which may differ from the phone's.
+                val dark = com.occaecat.hush.ui.theme.hushDarkTheme()
+                androidx.compose.runtime.LaunchedEffect(dark) {
+                    val style = androidx.activity.SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT) { dark }
+                    enableEdgeToEdge(style, style)
+                }
                 CompositionLocalProvider(LocalLayout provides rememberHushLayout()) {
                     val demoDevice = if (demo) remember { DeviceModules.demo(demoModel) } else null
                     HushApp(demoDevice)

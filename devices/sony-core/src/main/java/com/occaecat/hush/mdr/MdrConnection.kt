@@ -10,6 +10,9 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -29,14 +32,23 @@ import java.util.UUID
  */
 class MdrStreams(val input: InputStream, val output: OutputStream, val v2: Boolean = false, val close: () -> Unit)
 
-/** Opens the control channel: RFCOMM to the headset in the app, a simulated headset in tests. */
 /** Watches a session's data payloads (the headset self test's capture). */
 fun interface FrameTap {
     fun frame(out: Boolean, table: Table, payload: ByteArray)
 }
 
+/** Opens the control channel: RFCOMM to the headset in the app, a simulated headset in tests. */
 fun interface MdrLink {
     suspend fun open(): MdrStreams
+}
+
+/** Hands the channel to a caller that is still there; closes it and throws for one that was cancelled meanwhile. */
+suspend fun MdrStreams.orCloseIfCancelled(): MdrStreams {
+    if (!currentCoroutineContext().isActive) {
+        runCatching { close() }
+        throw kotlinx.coroutines.CancellationException("cancelled while connecting")
+    }
+    return this
 }
 
 /**
@@ -200,18 +212,27 @@ class BluetoothMdrLink(private val device: BluetoothDevice, private val scope: C
         }
     }
 
+    /**
+     * The connect itself can't be interrupted, so it runs to its end even when the caller is cancelled (a disconnect
+     * or a switch to another headset while the socket is still connecting). A socket that connected for a caller
+     * who is gone is closed here: dropped on the floor it would keep the headset's single control channel busy
+     * until the process dies.
+     */
     @SuppressLint("MissingPermission")
-    override suspend fun open(): MdrStreams = withContext(Dispatchers.IO) {
-        val order = services(runCatching { device.uuids?.map { it.uuid } }.getOrNull())
-        var failure: Throwable? = null
-        for (uuid in order) {
-            val s = runCatching { connectWithTimeout { device.createRfcommSocketToServiceRecord(uuid) } }
-                .recoverCatching { connectWithTimeout { device.createInsecureRfcommSocketToServiceRecord(uuid) } }
-                .onFailure { failure = it }
-                .getOrNull() ?: continue
-            return@withContext MdrStreams(s.inputStream, s.outputStream, v2 = uuid == MdrConnection.MDR_V2_UUID) { s.close() }
+    override suspend fun open(): MdrStreams {
+        val streams = withContext(Dispatchers.IO + NonCancellable) {
+            val order = services(runCatching { device.uuids?.map { it.uuid } }.getOrNull())
+            var failure: Throwable? = null
+            for (uuid in order) {
+                val s = runCatching { connectWithTimeout { device.createRfcommSocketToServiceRecord(uuid) } }
+                    .recoverCatching { connectWithTimeout { device.createInsecureRfcommSocketToServiceRecord(uuid) } }
+                    .onFailure { failure = it }
+                    .getOrNull() ?: continue
+                return@withContext MdrStreams(s.inputStream, s.outputStream, v2 = uuid == MdrConnection.MDR_V2_UUID) { s.close() }
+            }
+            throw failure ?: IOException("no MDR service")
         }
-        throw failure ?: IOException("no MDR service")
+        return streams.orCloseIfCancelled()
     }
 
     companion object {

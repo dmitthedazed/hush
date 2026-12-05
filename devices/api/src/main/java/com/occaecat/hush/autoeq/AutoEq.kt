@@ -89,7 +89,7 @@ object AutoEq {
     }
 
     private fun download(url: String): String {
-        val conn = URL(url).openConnection() as HttpURLConnection
+        val conn = com.occaecat.hush.net.Online.open(url)
         conn.connectTimeout = 10_000
         conn.readTimeout = 20_000
         try {

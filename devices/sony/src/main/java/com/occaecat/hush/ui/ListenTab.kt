@@ -2,6 +2,8 @@
 
 package com.occaecat.hush.ui
 
+import androidx.compose.ui.res.stringResource
+import com.occaecat.hush.sony.R as Res
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
@@ -112,21 +114,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.util.lerp
 
-/** Sony's cards on the shared Listen page: connection trouble and scenes. */
+/** Sony's cards on the shared Listen page: connection trouble. */
 internal fun LazyStaggeredGridScope.sonyListen(state: HeadphonesState, vm: HeadphonesController) {
     when (state.phase) {
         Phase.FAILED, Phase.IDLE -> state.elsewhere?.takeIf { state.phase == Phase.FAILED }
             ?.let { other -> wideItem { ElsewhereCard(other, vm::takeControl, ItemWidth) } } ?: wideItem {
-            FailedHero(
-                state, ItemWidth,
-                onRetry = { state.address?.let(vm::connect) },
-                showImage = false,
-            )
+            FailedHero(state, ItemWidth, onRetry = { state.address?.let(vm::connect) })
         }
         else -> {}
-    }
-    // Noise control and the DSEE / Speak-to-Chat switches are shared (SonyNoise, sonySettings); scenes stay Sony's.
-    if ((state.phase == Phase.CONNECTED || state.phase == Phase.RECONNECTING) && state.ncAsm != null) {
     }
 }
 
@@ -145,27 +140,7 @@ internal fun codecLogo(codec: Codec): Int? = when (codec) {
 }
 
 @Composable
-private fun ConnectingHero(state: HeadphonesState, modifier: Modifier) {
-    Column(
-        modifier.padding(vertical = 48.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(Space.m),
-    ) {
-        ModelDisk(state, size = 144.dp)
-        LoadingIndicator(Modifier.size(48.dp))
-        Text("Connecting", style = MaterialTheme.typography.headlineSmallEmphasized)
-        Text(
-            state.deviceName ?: state.address.orEmpty(),
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-}
-
-@Composable
-private fun FailedHero(
-    state: HeadphonesState, modifier: Modifier, onRetry: () -> Unit, showImage: Boolean = true,
-) {
+private fun FailedHero(state: HeadphonesState, modifier: Modifier, onRetry: () -> Unit) {
     Card(
         modifier = modifier,
         shape = MaterialTheme.shapes.extraLargeIncreased,
@@ -175,28 +150,19 @@ private fun FailedHero(
         ),
     ) {
         Column(Modifier.padding(Space.l), horizontalAlignment = Alignment.CenterHorizontally) {
-            if (showImage) {
-                ModelDisk(state, size = 112.dp, dimmed = true)
-                Spacer(Modifier.height(Space.m))
-            }
-            Text("Not connected", style = MaterialTheme.typography.headlineSmallEmphasized)
+            Text(stringResource(Res.string.not_connected), style = MaterialTheme.typography.headlineSmallEmphasized)
             Spacer(Modifier.height(Space.s))
             Text(
-                "Make sure ${state.deviceName ?: "the headphones"} are on and connected in Bluetooth settings. " +
-                    "Only one app can hold the control channel, so close Sound Connect.",
+                stringResource(Res.string.make_sure_are_on_and_connected, state.deviceName ?: stringResource(Res.string.the_headphones)),
                 style = MaterialTheme.typography.bodyMedium,
                 textAlign = TextAlign.Center,
             )
             Spacer(Modifier.height(Space.l))
-            Button(onClick = onRetry) { Text(if (state.phase == Phase.IDLE) "Connect" else "Retry") }
+            Button(onClick = onRetry) { Text(if (state.phase == Phase.IDLE) stringResource(Res.string.connect) else stringResource(Res.string.retry)) }
         }
     }
 }
 
-/**
- * What the source is playing and the headset's own volume, from the PLAYBACK_CONTROLLER function (Sound
- * Connect's mini player): track, artist and album as the headset reports them, previous / play-pause / next.
- */
 /** Another multipoint source holds the control channel; Hush stepped back instead of fighting over it. */
 @Composable
 private fun ElsewhereCard(other: String, onTake: () -> Unit, modifier: Modifier) {
@@ -204,21 +170,20 @@ private fun ElsewhereCard(other: String, onTake: () -> Unit, modifier: Modifier)
         Column(Modifier.padding(Space.l), horizontalAlignment = Alignment.CenterHorizontally) {
             ShapeBadge(Icons.Outlined.Devices, size = 64.dp)
             Spacer(Modifier.height(Space.m))
-            Text("Controls are on $other", style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+            Text(stringResource(Res.string.controls_are_on, other), style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
             Spacer(Modifier.height(Space.s))
             Text(
-                "In multipoint the headphones let one device at a time change their settings. Music keeps playing; " +
-                    "Hush takes the controls back when something plays on this phone.",
+                stringResource(Res.string.in_multipoint_the_headphones_let_one),
                 style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center,
                 color = MaterialTheme.colorScheme.onSecondaryContainer,
             )
             Spacer(Modifier.height(Space.m))
-            Button(onClick = onTake) { Text("Take control") }
+            Button(onClick = onTake) { Text(stringResource(Res.string.take_control)) }
             val context = androidx.compose.ui.platform.LocalContext.current
             val scope = androidx.compose.runtime.rememberCoroutineScope()
             val st = com.occaecat.hush.HeadphonesController.get(context).state.value
             androidx.compose.material3.TextButton(onClick = { openHelpArticle(context, st, com.occaecat.hush.features.Help.Article.MULTIPOINT, scope) }) {
-                Text("How multipoint works")
+                Text(stringResource(Res.string.how_multipoint_works))
             }
         }
     }

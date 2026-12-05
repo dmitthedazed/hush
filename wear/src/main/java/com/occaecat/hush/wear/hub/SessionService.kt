@@ -14,15 +14,12 @@ import androidx.core.app.NotificationCompat
 import androidx.wear.ongoing.OngoingActivity
 import androidx.wear.ongoing.Status
 import com.occaecat.hush.link.Snapshot
-import com.occaecat.hush.link.toSnapshot
 import com.occaecat.hush.wear.R
 import com.occaecat.hush.wear.ui.MainActivity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /**
@@ -37,13 +34,11 @@ class SessionService : Service() {
         super.onCreate()
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(
-            NotificationChannel(CHANNEL, "Headphone session", NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) }
+            NotificationChannel(CHANNEL, getString(R.string.headphone_session), NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) }
         )
-        val local = HushHub.get(this).local
-        startForeground(ID, build(local.state.value.toSnapshot()), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
-        scope.launch {
-            local.state.map { it.toSnapshot() }.distinctUntilChanged().collect { nm.notify(ID, build(it)) }
-        }
+        val session = HushHub.get(this).watchSnapshot
+        startForeground(ID, build(session.value), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+        scope.launch { session.collect { nm.notify(ID, build(it)) } }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int) = START_STICKY
@@ -59,11 +54,11 @@ class SessionService : Service() {
         val open = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE,
         )
-        val text = WearLabels.status(s, Route.WATCH, phoneReachable = false) +
-            if (s.connected && s.mode != null) " · " + WearLabels.modeShort(s.mode) else ""
+        val text = WearLabels.session(s).resolve(resources)
+        val name = WearLabels.name(s).resolve(resources)
         val builder = NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_xm4)
-            .setContentTitle(WearLabels.name(s))
+            .setContentTitle(name)
             .setContentText(text)
             .setCategory(NotificationCompat.CATEGORY_STATUS)
             .setOngoing(true)
@@ -71,14 +66,14 @@ class SessionService : Service() {
             .setContentIntent(open)
             .addAction(
                 WearLabels.modeIcon(s.mode),
-                "Switch noise mode",
+                getString(R.string.switch_noise_mode),
                 ActionReceiver.pending(this, ActionReceiver.ACTION_CYCLE),
             )
         OngoingActivity.Builder(this, ID, builder)
             .setStaticIcon(R.drawable.ic_xm4)
             .setTouchIntent(open)
             .setStatus(Status.forPart(Status.TextPart(text)))
-            .setTitle(WearLabels.name(s))
+            .setTitle(name)
             .build()
             .apply(this)
         return builder.build()

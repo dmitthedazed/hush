@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="authenticity">Authenticity</string>
+    <string name="cancel">Cancel</string>
+    <string name="equalizer">Equalizer</string>
+    <string name="of_checks_passed">%1$s of %2$s checks passed</string>
+    <string name="reconnection_is_necessary">Reconnection is necessary</string>
+    <string name="change">Change</string>
+    <string name="this_preset_has_no_adjustable_bands">This preset has no adjustable bands.</string>
+    <string name="reset_to_flat">Reset to flat</string>
+    <string name="close">Close</string>
+    <string name="back">Back</string>
+    <string name="this_phone">This phone</string>
+    <string name="nothing_playing">Nothing playing</string>
+    <string name="previous">Previous</string>
+    <string name="play">Play</string>
+    <string name="pause">Pause</string>
+    <string name="next">Next</string>
+    <string name="show_artwork">Show artwork</string>
+    <string name="artwork">Artwork</string>
+    <string name="headphone_volume">Headphone volume</string>
+    <string name="tab_listen">Listen</string>
+    <string name="tab_sound">Sound</string>
+    <string name="tab_device">Device</string>
+    <string name="tab_activity">Activity</string>
+    <string name="hold_to_hear_without_equalizer">Hold to hear without equalizer</string>
+    <string name="state_on">On</string>
+    <string name="state_off">Off</string>
+</resources>

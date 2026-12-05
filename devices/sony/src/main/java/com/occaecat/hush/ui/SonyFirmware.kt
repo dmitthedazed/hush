@@ -2,6 +2,8 @@
 
 package com.occaecat.hush.ui
 
+import androidx.compose.ui.res.stringResource
+import com.occaecat.hush.sony.R as Res
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -124,27 +126,26 @@ private fun FirmwareSection(state: HeadphonesState, ui: FirmwareUi) {
         busy = ui.checking && r == null,
         highlight = r?.available == true,
         title = when {
-            r == null && !known -> "Connect the headphones to check"
-            r == null && ui.failed -> "Couldn't reach Sony"
-            r == null -> "Checking with Sony…"
+            r == null && !known -> stringResource(Res.string.connect_the_headphones_to_check)
+            r == null && ui.failed -> stringResource(Res.string.couldn_t_reach_sony)
+            r == null -> stringResource(Res.string.checking_with_sony)
             r.available -> "Firmware ${r.latest} is available"
-            else -> "Firmware is up to date"
+            else -> stringResource(Res.string.firmware_is_up_to_date)
         },
         detail = listOfNotNull(
-            (state.firmware ?: r?.current)?.let { "Installed $it" },
+            (state.firmware ?: r?.current)?.let { stringResource(Res.string.installed, it) },
             r?.latest?.takeIf { !r.available }?.let { "latest $it" },
             r?.sizeBytes?.takeIf { r.available }?.let { "%.1f MB".format(it / 1_048_576f) },
         ).joinToString(" · ").ifEmpty { null },
     ) {
         if (r?.available == true) {
             Spacer(Modifier.height(Space.m))
-            Text(
-                "Installing firmware stays with Sound Connect: it takes about 40 minutes over Bluetooth and must not be interrupted.",
+            Text(stringResource(Res.string.installing_firmware_stays_with_sound_connect),
                 style = MaterialTheme.typography.bodySmall,
             )
             Spacer(Modifier.height(Space.s))
             FilledTonalButton(onClick = { openSoundConnect(context) }, modifier = Modifier.fillMaxWidth()) {
-                Icon(Icons.Outlined.SystemUpdate, null, Modifier.size(18.dp)); Spacer(Modifier.width(Space.s)); Text("Update in Sound Connect")
+                Icon(Icons.Outlined.SystemUpdate, null, Modifier.size(18.dp)); Spacer(Modifier.width(Space.s)); Text(stringResource(Res.string.update_in_sound_connect))
             }
         }
     }
@@ -157,7 +158,7 @@ private fun FirmwareSection(state: HeadphonesState, ui: FirmwareUi) {
     val notice = r?.notice
     if (notice != null) {
         var open by remember { mutableStateOf(false) }
-        SectionHeader("Notes from Sony", top = Space.m)
+        SectionHeader(stringResource(Res.string.notes_from_sony), top = Space.m)
         Surface(
             onClick = { open = !open }, modifier = Modifier.fillMaxWidth(),
             shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow,

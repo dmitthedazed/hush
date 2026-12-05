@@ -1,5 +1,7 @@
 package com.occaecat.hush.tv.ui
 
+import androidx.compose.ui.res.stringResource
+import com.occaecat.hush.tv.R as Res
 import android.content.Intent
 import android.provider.Settings
 import androidx.compose.foundation.Image
@@ -15,12 +17,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Bluetooth
-import androidx.compose.material.icons.outlined.Headphones
 import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.Speaker
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -43,7 +43,9 @@ import androidx.tv.material3.OutlinedButton
 import androidx.tv.material3.Surface
 import androidx.tv.material3.SurfaceDefaults
 import androidx.tv.material3.Text
-import com.occaecat.hush.HeadphonesState
+import com.occaecat.hush.devices.Candidate
+import com.occaecat.hush.devices.Device
+import com.occaecat.hush.devices.icon
 import com.occaecat.hush.tv.R
 
 /** Full-screen two-pane layout for the screens before a session: render on the left, the task on the right. */
@@ -59,7 +61,7 @@ private fun EntryLayout(content: @Composable ColumnScope.() -> Unit) {
         ) {
             Image(
                 painterResource(R.drawable.xm4_angle), null,
-                Modifier.fillMaxHeight(0.8f).width(300.dp),
+                Modifier.fillMaxHeight(0.8f).width(Tv.EntryRender),
                 contentScale = ContentScale.Fit,
             )
             Spacer(Modifier.width(Tv.Gutter * 2))
@@ -72,16 +74,14 @@ private fun EntryLayout(content: @Composable ColumnScope.() -> Unit) {
 fun PermissionScreen(onGrant: () -> Unit) {
     val focus = remember { FocusRequester() }
     EntryLayout {
-        Text("Hush", style = MaterialTheme.typography.displaySmall)
+        Text(stringResource(Res.string.hush), style = MaterialTheme.typography.displaySmall)
         Spacer(Modifier.height(Tv.Small))
-        Text(
-            "Control your Sony headphones from the TV: noise cancelling, ambient sound, equalizer and device settings.",
+        Text(stringResource(Res.string.control_your_headphones_from_the),
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.height(Tv.Gutter))
-        Text(
-            "Hush needs the Nearby devices permission to talk to headphones paired with this TV.",
+        Text(stringResource(Res.string.hush_needs_the_nearby_devices_permission),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -89,26 +89,37 @@ fun PermissionScreen(onGrant: () -> Unit) {
         Button(onClick = onGrant, modifier = Modifier.focusRequester(focus)) {
             Icon(Icons.Outlined.Bluetooth, null, Modifier.size(ButtonDefaults.IconSize))
             Spacer(Modifier.size(ButtonDefaults.IconSpacing))
-            Text("Allow")
+            Text(stringResource(Res.string.allow))
         }
     }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
 }
 
+/**
+ * The headphones Hush already knows (connected or not) and the ones a brand module can see paired with this TV.
+ * Nothing here names a brand: [brandOf] is the module's own name for itself.
+ */
 @Composable
-fun DevicePickerScreen(state: HeadphonesState, onRefresh: () -> Unit, onPick: (String) -> Unit) {
+fun DevicePickerScreen(
+    devices: List<Device>,
+    found: List<Candidate>,
+    brandOf: (moduleId: String) -> String,
+    onRefresh: () -> Unit,
+    onOpen: (Device) -> Unit,
+    onAdd: (Candidate) -> Unit,
+) {
     val context = LocalContext.current
     val focus = remember { FocusRequester() }
+    val empty = devices.isEmpty() && found.isEmpty()
     // Coming back from Bluetooth settings: show what was just paired.
     LifecycleResumeEffect(Unit) {
         onRefresh()
         onPauseOrDispose {}
     }
     EntryLayout {
-        Text("Choose headphones", style = MaterialTheme.typography.headlineMedium)
+        Text(stringResource(Res.string.choose_headphones), style = MaterialTheme.typography.headlineMedium)
         Spacer(Modifier.height(4.dp))
-        Text(
-            "Pair them with the TV first (Settings → Remotes & accessories), then pick them here.",
+        Text(stringResource(Res.string.pair_them_with_the_tv_first),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -117,30 +128,22 @@ fun DevicePickerScreen(state: HeadphonesState, onRefresh: () -> Unit, onPick: (S
             Modifier.weight(1f, fill = false),
             verticalArrangement = Arrangement.spacedBy(Tv.Small),
         ) {
-            items(state.paired, key = { it.address }) { d ->
-                val first = d == state.paired.first()
-                ListItem(
-                    selected = false,
-                    onClick = { onPick(d.address) },
-                    modifier = if (first) Modifier.focusRequester(focus) else Modifier,
-                    colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                    scale = ListItemDefaults.scale(focusedScale = 1.02f),
-                    leadingContent = {
-                        Icon(
-                            if (d.looksSony) Icons.Outlined.Headphones else Icons.Outlined.Speaker, null,
-                            Modifier.size(ListItemDefaults.IconSize),
-                        )
-                    },
-                    headlineContent = { Text(d.name) },
-                    supportingContent = {
-                        Text(if (d.address == state.address) "Last used" else if (d.looksSony) "Sony" else d.address)
-                    },
-                )
+            itemsIndexed(devices, key = { _, d -> d.key }) { i, d ->
+                PickerRow(
+                    d.transport.icon, d.name,
+                    stringResource(if (d.active) Res.string.connected_brand else Res.string.used_before, brandOf(d.moduleId)),
+                    if (i == 0) Modifier.focusRequester(focus) else Modifier,
+                ) { onOpen(d) }
+            }
+            itemsIndexed(found, key = { _, c -> c.key }) { i, c ->
+                PickerRow(
+                    c.transport.icon, c.name, brandOf(c.moduleId),
+                    if (i == 0 && devices.isEmpty()) Modifier.focusRequester(focus) else Modifier,
+                ) { onAdd(c) }
             }
         }
-        if (state.paired.isEmpty()) {
-            Text(
-                "No paired Bluetooth devices yet.",
+        if (empty) {
+            Text(stringResource(Res.string.no_supported_headphones_paired_yet),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -149,20 +152,34 @@ fun DevicePickerScreen(state: HeadphonesState, onRefresh: () -> Unit, onPick: (S
         Row(horizontalArrangement = Arrangement.spacedBy(Tv.Gap)) {
             Button(
                 onClick = { openPairing(context) },
-                modifier = if (state.paired.isEmpty()) Modifier.focusRequester(focus) else Modifier,
+                modifier = if (empty) Modifier.focusRequester(focus) else Modifier,
             ) {
                 Icon(Icons.Outlined.Bluetooth, null, Modifier.size(ButtonDefaults.IconSize))
                 Spacer(Modifier.size(ButtonDefaults.IconSpacing))
-                Text("Pair headphones")
+                Text(stringResource(Res.string.pair_headphones))
             }
             OutlinedButton(onClick = onRefresh) {
                 Icon(Icons.Outlined.Refresh, null, Modifier.size(ButtonDefaults.IconSize))
                 Spacer(Modifier.size(ButtonDefaults.IconSpacing))
-                Text("Refresh")
+                Text(stringResource(Res.string.refresh))
             }
         }
     }
-    LaunchedEffect(state.paired.isEmpty()) { runCatching { focus.requestFocus() } }
+    LaunchedEffect(empty) { runCatching { focus.requestFocus() } }
+}
+
+@Composable
+private fun PickerRow(icon: androidx.compose.ui.graphics.vector.ImageVector, name: String, supporting: String, modifier: Modifier, onClick: () -> Unit) {
+    ListItem(
+        selected = false,
+        onClick = onClick,
+        modifier = modifier,
+        colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        scale = ListItemDefaults.scale(focusedScale = Tv.RowFocus),
+        leadingContent = { Icon(icon, null, Modifier.size(ListItemDefaults.IconSize)) },
+        headlineContent = { Text(name) },
+        supportingContent = { Text(supporting) },
+    )
 }
 
 /**

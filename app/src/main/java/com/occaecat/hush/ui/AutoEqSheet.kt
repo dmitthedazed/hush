@@ -2,6 +2,8 @@
 
 package com.occaecat.hush.ui
 
+import androidx.compose.ui.res.stringResource
+import com.occaecat.hush.R as Res
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -184,10 +186,10 @@ private fun SearchPage(
             value = query,
             onValueChange = onQuery,
             modifier = Modifier.fillMaxWidth().padding(horizontal = Space.m),
-            placeholder = { Text("Search headphones") },
+            placeholder = { Text(stringResource(Res.string.search_headphones)) },
             leadingIcon = { Icon(Icons.Filled.Search, null) },
             trailingIcon = if (query.isNotEmpty()) {
-                { IconButton(onClick = { onQuery("") }) { Icon(Icons.Filled.Close, "Clear") } }
+                { IconButton(onClick = { onQuery("") }) { Icon(Icons.Filled.Close, stringResource(Res.string.clear)) } }
             } else null,
             singleLine = true,
             shape = CircleShape,
@@ -197,12 +199,12 @@ private fun SearchPage(
         Box(Modifier.fillMaxWidth().heightIn(min = 240.dp, max = 520.dp), contentAlignment = Alignment.TopCenter) {
             when (index) {
                 Load.Loading -> LoadingIndicator(Modifier.padding(top = Space.xl).size(56.dp))
-                is Load.Failed -> Problem("Couldn't load the AutoEq index", index.message, onRetry)
+                is Load.Failed -> Problem(stringResource(Res.string.couldn_t_load_the_autoeq_index), index.message, onRetry)
                 is Load.Ready -> {
                     val results = remember(index.value, query) { AutoEq.search(index.value, query).take(60) }
                     if (results.isEmpty()) {
                         Text(
-                            if (query.isBlank()) "Type a headphone model" else "No AutoEq profiles for “$query”",
+                            if (query.isBlank()) stringResource(Res.string.type_a_headphone_model) else stringResource(Res.string.no_autoeq_profiles_for, query),
                             style = MaterialTheme.typography.bodyLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(top = Space.xl),
@@ -242,7 +244,7 @@ private fun PreviewPage(
 ) {
     Column {
         SheetTitle(entry.name, entry.detail) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(Res.string.back)) }
         }
         Spacer(Modifier.height(Space.m))
         when (fit) {
@@ -250,7 +252,7 @@ private fun PreviewPage(
                 LoadingIndicator(Modifier.size(56.dp))
             }
             is Load.Failed -> Box(Modifier.fillMaxWidth().height(320.dp)) {
-                Problem("Couldn't load this profile", fit.message, onRetry)
+                Problem(stringResource(Res.string.couldn_t_load_this_profile), fit.message, onRetry)
             }
             is Load.Ready -> {
                 val f = fit.value
@@ -263,8 +265,8 @@ private fun PreviewPage(
                         CurveChart(f, Modifier.fillMaxWidth().height(180.dp))
                         Spacer(Modifier.height(Space.s))
                         Row(horizontalArrangement = Arrangement.spacedBy(Space.m)) {
-                            Legend("AutoEq target", MaterialTheme.colorScheme.outline, dashed = true)
-                            Legend("With the correction", MaterialTheme.colorScheme.primary)
+                            Legend(stringResource(Res.string.autoeq_target), MaterialTheme.colorScheme.outline, dashed = true)
+                            Legend(stringResource(Res.string.with_the_correction), MaterialTheme.colorScheme.primary)
                         }
                     }
                 }
@@ -297,7 +299,7 @@ private fun PreviewPage(
                     listOfNotNull(
                         if (f.rmsError < 0.05) "Applied exactly" else "Within ${"%.1f".format(f.rmsError)} dB of the target on average",
                         target.note,
-                        "Goes to ${target.label}.",
+                        stringResource(Res.string.goes_to, target.label),
                     ).joinToString(". ").replace("..", "."),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -314,9 +316,9 @@ private fun PreviewPage(
                             onClick = { save(entry, f); saved = true },
                             enabled = !saved,
                             modifier = Modifier.weight(1f).height(56.dp),
-                        ) { Text(if (saved) "In library" else "Save to library") }
+                        ) { Text(if (saved) "In library" else stringResource(Res.string.save_to_library)) }
                     }
-                    Button(onClick = { onApply(f) }, modifier = Modifier.weight(1f).height(56.dp)) { Text("Apply") }
+                    Button(onClick = { onApply(f) }, modifier = Modifier.weight(1f).height(56.dp)) { Text(stringResource(Res.string.apply)) }
                 }
             }
         }
@@ -381,6 +383,6 @@ private fun Problem(title: String, message: String, onRetry: () -> Unit) {
         Text(title, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
         Text(message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
         Spacer(Modifier.height(Space.s))
-        Button(onClick = onRetry) { Text("Try again") }
+        Button(onClick = onRetry) { Text(stringResource(Res.string.try_again)) }
     }
 }

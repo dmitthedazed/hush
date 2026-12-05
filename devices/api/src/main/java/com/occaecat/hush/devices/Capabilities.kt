@@ -28,6 +28,7 @@ enum class Feature(val title: String) {
     SCENES("Scenes and automation"),
     INSIGHTS("Insights"),
     WIDGETS("Widgets"),
+    MULTIPOINT("Connected devices"),
 }
 
 /** What a device can do right now, and who does each part. */
@@ -60,6 +61,7 @@ val DeviceController.capabilities: Capabilities get() {
         if (noise != null || eq != null) put(Feature.SCENES, driving(noise ?: eq))
         insights?.let { put(Feature.INSIGHTS, Source.PHONE) }
         quick?.let { put(Feature.WIDGETS, driving(noise ?: eq)) }
+        multipoint?.let { put(Feature.MULTIPOINT, it.providedBy) }
     })
 }
 

@@ -1,5 +1,7 @@
 package com.occaecat.hush.wear.ui
 
+import androidx.compose.ui.res.stringResource
+import com.occaecat.hush.wear.R as Res
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -49,6 +51,8 @@ import androidx.wear.compose.material3.lazy.rememberTransformationSpec
 import androidx.wear.compose.material3.lazy.transformedHeight
 import com.occaecat.hush.Phase
 import com.occaecat.hush.link.Command
+import com.occaecat.hush.link.HushLink
+import com.occaecat.hush.wear.hub.Label
 import com.occaecat.hush.link.NoiseMode
 import com.occaecat.hush.wear.hub.HubState
 import com.occaecat.hush.wear.hub.HushHub
@@ -77,13 +81,13 @@ fun HomeScreen(
                     onClick = onConnection,
                     buttonSize = EdgeButtonSize.ExtraSmall,
                     colors = ButtonDefaults.filledTonalButtonColors(),
-                ) { Icon(Icons.Rounded.SettingsBluetooth, contentDescription = "Connection") }
-                s.needsSetup -> EdgeButton(onClick = onConnection, buttonSize = EdgeButtonSize.Medium) { Text("Set up") }
+                ) { Icon(Icons.Rounded.SettingsBluetooth, contentDescription = stringResource(Res.string.connection)) }
+                s.needsSetup -> EdgeButton(onClick = onConnection, buttonSize = EdgeButtonSize.Medium) { Text(stringResource(Res.string.set_up)) }
                 else -> EdgeButton(
                     onClick = { hub.perform(Command.Connect) },
                     buttonSize = EdgeButtonSize.Medium,
                     enabled = !snap.busy,
-                ) { Text(if (snap.busy) "Connecting" else "Connect") }
+                ) { Text(if (snap.busy) stringResource(Res.string.connecting_2) else stringResource(Res.string.connect)) }
             }
         },
     ) { padding ->
@@ -101,7 +105,7 @@ fun HomeScreen(
                 }
                 item {
                     Text(
-                        WearLabels.mode(snap.mode),
+                        WearLabels.mode(snap.mode).text(),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
@@ -112,7 +116,7 @@ fun HomeScreen(
                     snap.ambientMax?.let { max ->
                         item {
                             ListButton(
-                                spec, label = "Ambient level", secondary = "${snap.ambientLevel} of $max",
+                                spec, label = stringResource(Res.string.ambient_level), secondary = stringResource(Res.string.level_of, snap.ambientLevel, max),
                                 icon = { Icon(painterResource(com.occaecat.hush.wear.R.drawable.ic_w_ambient), null) },
                                 onClick = onAmbient,
                             )
@@ -120,7 +124,7 @@ fun HomeScreen(
                     }
                     snap.voiceFocus?.let { on ->
                         item {
-                            ListSwitch(spec, "Voice focus", on, Icons.Rounded.RecordVoiceOver) {
+                            ListSwitch(spec, stringResource(Res.string.voice_focus), on, Icons.Rounded.RecordVoiceOver) {
                                 hub.perform(Command.SetVoiceFocus(it))
                             }
                         }
@@ -128,8 +132,8 @@ fun HomeScreen(
                 }
                 if (snap.eqPresets.isNotEmpty() || snap.eqPreset != null) item {
                     ListButton(
-                        spec, label = "Equalizer",
-                        secondary = snap.eqPresets.firstOrNull { it.id == snap.eqPreset }?.name ?: "—",
+                        spec, label = stringResource(Res.string.equalizer),
+                        secondary = snap.eqPresets.firstOrNull { it.id == snap.eqPreset }?.name ?: WearLabels.NONE,
                         icon = { Icon(Icons.Rounded.Equalizer, null) }, onClick = onEqualizer,
                     )
                 }
@@ -138,8 +142,7 @@ fun HomeScreen(
                 }
             } else if (s.needsSetup) {
                 item {
-                    Text(
-                        "Open Hush on your phone, or pick headphones paired with this watch.",
+                    Text(stringResource(Res.string.open_hush_on_your_phone_or),
                         style = MaterialTheme.typography.bodySmall,
                         textAlign = TextAlign.Center,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -148,17 +151,17 @@ fun HomeScreen(
                 }
             }
 
-            if (!s.needsSetup) item { ListHeader { Text("More") } }
+            if (!s.needsSetup) item { ListHeader { Text(stringResource(Res.string.more)) } }
             if (!s.needsSetup) item {
                 ListButton(
-                    spec, label = "Connection",
-                    secondary = routeSummary(s),
+                    spec, label = stringResource(Res.string.connection),
+                    secondary = WearLabels.routeSummary(s.pref, s.route).text(),
                     icon = { Icon(Icons.Rounded.Tune, null) }, onClick = onConnection,
                 )
             }
             if (s.phoneReachable) item {
                 ListButton(
-                    spec, label = "All settings", secondary = "Open on phone",
+                    spec, label = stringResource(Res.string.all_settings), secondary = stringResource(Res.string.open_on_phone),
                     icon = { Icon(Icons.Rounded.SmartDisplay, null) }, onClick = onOpenOnPhone,
                 )
             }
@@ -166,14 +169,11 @@ fun HomeScreen(
     }
 }
 
-fun routeSummary(s: HubState): String {
-    val pref = when (s.pref) {
-        RoutePref.AUTO -> "Auto"
-        RoutePref.WATCH -> "Watch only"
-        RoutePref.PHONE -> "Phone only"
-    }
-    val via = if (s.route == Route.PHONE) "via phone" else "on watch"
-    return "$pref · $via"
+/** A [Label] as text in a composable: it follows the locale like any string resource. */
+@Composable
+fun Label.text(): String = when (this) {
+    is Label.Plain -> text
+    is Label.Res -> stringResource(id, *args.map { if (it is Label) it.text() else it }.toTypedArray())
 }
 
 /**
@@ -202,7 +202,7 @@ private fun Hero(s: HubState, modifier: Modifier) {
                     progress = { snap.battery!! / 100f },
                     modifier = Modifier.size(64.dp),
                     strokeWidth = 5.dp,
-                    colors = if (snap.battery!! <= 15) ProgressIndicatorDefaults.colors(
+                    colors = if (WearLabels.isLow(snap.battery!!)) ProgressIndicatorDefaults.colors(
                         indicatorColor = MaterialTheme.colorScheme.error,
                     ) else ProgressIndicatorDefaults.colors(),
                 )
@@ -215,15 +215,15 @@ private fun Hero(s: HubState, modifier: Modifier) {
             )
         }
         Text(
-            WearLabels.name(snap),
+            WearLabels.name(snap).text(),
             style = MaterialTheme.typography.titleMedium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(top = 6.dp),
         )
         Text(
-            if (snap.phase == Phase.FAILED && s.route == Route.WATCH) s.watchError ?: "Couldn't connect"
-            else WearLabels.status(snap, s.route, s.phoneReachable),
+            if (snap.phase == Phase.FAILED && s.route == Route.WATCH) s.watchError ?: stringResource(Res.string.couldn_t_connect)
+            else WearLabels.status(snap, s.route, s.phoneReachable).text(),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -232,8 +232,8 @@ private fun Hero(s: HubState, modifier: Modifier) {
 
 /** The glyph for a headset's on/off feature; the link only names it. */
 private fun toggleIcon(id: String) = when (id) {
-    "stc" -> Icons.Rounded.Forum
-    "dsee" -> Icons.Rounded.GraphicEq
+    HushLink.TOGGLE_SPEAK_TO_CHAT -> Icons.Rounded.Forum
+    HushLink.TOGGLE_UPSCALING -> Icons.Rounded.GraphicEq
     else -> Icons.Rounded.Tune
 }
 
@@ -257,7 +257,7 @@ private fun ModeGroup(
                 shapes = IconToggleButtonDefaults.animatedShapes(),
                 modifier = Modifier.weight(1f).animateWidth(source),
             ) {
-                Icon(painterResource(WearLabels.modeIcon(m)), contentDescription = WearLabels.mode(m))
+                Icon(painterResource(WearLabels.modeIcon(m)), contentDescription = WearLabels.mode(m).text())
             }
         }
     }

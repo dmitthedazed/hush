@@ -4,7 +4,7 @@ plugins {
 }
 
 // Sony: the WH-1000XM4 over MDR (protocol and session in :core, shared with the watch and TV apps), with its
-// pages, widgets, tile, ColorOS card and Xposed module.
+// pages and its quick panel.
 android {
     namespace = "com.occaecat.hush.sony"
     compileSdk = 36
@@ -20,6 +20,7 @@ android {
     buildFeatures {
         compose = true
     }
+    testOptions.unitTests.isReturnDefaultValues = true
 }
 
 dependencies {
@@ -30,5 +31,5 @@ dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
-    compileOnly(libs.libxposed.api)
+    testImplementation(libs.junit)
 }

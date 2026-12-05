@@ -53,7 +53,6 @@ import androidx.compose.ui.geometry.toRect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -101,6 +100,9 @@ sealed interface Route {
     data class Home(val device: String) : Route
 
     data object AddDevice : Route
+    /** Hush's own settings; they belong to no device. */
+    data object Settings : Route
+    data object Plugins : Route
     data class AddBrand(val brand: String) : Route
     data class AddModel(val brand: String, val model: String) : Route
 
@@ -108,6 +110,8 @@ sealed interface Route {
     data class Features(val device: String) : Route
     data class About(val device: String) : Route
     data class MicTest(val device: String) : Route
+    /** The hosts the headphones are connected to (multipoint). */
+    data class Hosts(val device: String) : Route
     data class Insight(val device: String, val which: String) : Route
     data class EqLibrary(val device: String) : Route
     data class Automation(val device: String, val which: String) : Route
@@ -116,6 +120,8 @@ sealed interface Route {
     fun encode(): String = when (this) {
         Welcome -> "welcome"
         AddDevice -> "add"
+        Settings -> "settings"
+        Plugins -> "plugins"
         is Home -> "home\t$device"
         is AddBrand -> "brand\t$brand"
         is AddModel -> "model\t$brand\t$model"
@@ -123,6 +129,7 @@ sealed interface Route {
         is Updates -> "updates\t$device"
         is Features -> "features\t$device"
         is MicTest -> "mic\t$device"
+        is Hosts -> "hosts\t$device"
         is Insight -> "insight\t$device\t$which"
         is EqLibrary -> "library\t$device"
         is Automation -> "automation\t$device\t$which"
@@ -135,6 +142,7 @@ sealed interface Route {
         is About -> device
         is Features -> device
         is MicTest -> device
+        is Hosts -> device
         is Insight -> device
         is EqLibrary -> device
         is Automation -> device
@@ -147,6 +155,7 @@ sealed interface Route {
         is Features -> "features"
         is About -> "about"
         is MicTest -> "mic"
+        is Hosts -> "hosts"
         is Insight -> "insight:$which"
         is EqLibrary -> "library"
         is Automation -> "automation:$which"
@@ -161,6 +170,8 @@ sealed interface Route {
             return when (p[0]) {
                 "welcome" -> Welcome
                 "add" -> AddDevice
+                "settings" -> Settings
+                "plugins" -> Plugins
                 "about" -> About(p[1])
                 "home" -> Home(p[1])
                 "brand" -> AddBrand(p[1])
@@ -168,6 +179,7 @@ sealed interface Route {
                 "updates" -> Updates(p[1])
                 "features" -> Features(p[1])
                 "mic" -> MicTest(p[1])
+                "hosts" -> Hosts(p[1])
                 "insight" -> Insight(p[1], p[2])
                 "library" -> EqLibrary(p[1])
                 "automation" -> Automation(p[1], p[2])
@@ -337,6 +349,8 @@ private fun Destination(
 ) {
     when (route) {
         Route.Welcome -> WelcomeScreen(onAdd = add, onBrand = { nav.push(Route.AddBrand(it)) })
+        Route.Settings -> InPage(route) { SettingsPage(onClose = nav::back, onPlugins = { nav.push(Route.Plugins) }) }
+        Route.Plugins -> InPage(route) { PluginsPage(onClose = nav::back) }
         Route.AddDevice -> InPage(route) { AddDeviceScreen(onClose = nav::back, onAdd = add, onBrand = { nav.push(Route.AddBrand(it)) }) }
         is Route.AddBrand -> InPage(route) { AddBrandScreen(route.brand, onClose = nav::back) { nav.push(Route.AddModel(route.brand, it)) } }
         is Route.AddModel -> InPage(route) { AddModelScreen(route.brand, route.model, onClose = nav::back, onAdd = add) }
@@ -401,10 +415,12 @@ private fun held(): ContentTransform =
     (EnterTransition.None togetherWith ExitTransition.None).apply { targetContentZIndex = -1f }
 
 /**
- * Predictive back as in Telegram for Android (ActionBarLayout): the dragged page shrinks to 90% towards the side away
- * from the finger, pivoting at the finger's height, with the screen's own corners; nothing else moves, and the page
- * underneath stays put under a scrim that clears as the page leaves. Letting go flings the page off, cancelling springs
- * it back (both on the expressive spatial spring), and only then is the stack popped or the page underneath let go.
+ * Predictive back by Material 3's spec for full-screen surfaces: the dragged page shrinks to 90% about its centre,
+ * moves away from the gesture's edge by a twentieth of the width less an 8dp margin, follows the finger up and down
+ * by as much of the height, and rounds its corners (the screen's own, or 32dp where the screen has none). The page
+ * underneath stays put under a scrim that clears as the page leaves. Letting go flings the page off, cancelling
+ * springs it back (both on the expressive spatial spring), and only then is the stack popped or the page underneath
+ * let go.
  *
  * The page follows the gesture directly, in its graphics layer: no transition seeks, nothing recomposes per frame.
  * NavDisplay is fed the gesture's start and end through [display], a dispatcher of its own, so it composes the page
@@ -423,7 +439,9 @@ private class BackGesture(private val nav: Navigator, private val scope: Corouti
     var page by mutableStateOf<Route?>(null); private set
     private var under: Route? = null
     var fromLeft by mutableStateOf(true); private set
-    var touchY by mutableFloatStateOf(Float.NaN); private set
+    private var startY = Float.NaN
+    /** How far the finger has moved up or down since the gesture began, in pixels. */
+    var dragY by mutableFloatStateOf(0f); private set
     /** 0..1: how far the page has shrunk (the drag). */
     var shrink by mutableFloatStateOf(0f); private set
     /** 0..1: how far it has slid off (after letting go). */
@@ -436,7 +454,8 @@ private class BackGesture(private val nav: Navigator, private val scope: Corouti
     override fun onBackStarted(event: NavigationEvent) {
         if (settling) return
         fromLeft = event.swipeEdge != NavigationEvent.EDGE_RIGHT
-        touchY = if (event.touchY > 0f) event.touchY else Float.NaN
+        startY = if (event.touchY > 0f) event.touchY else Float.NaN
+        dragY = 0f
         shrink = 0f
         under = nav.stack.getOrNull(nav.stack.lastIndex - 1)
         page = nav.top
@@ -446,9 +465,10 @@ private class BackGesture(private val nav: Navigator, private val scope: Corouti
 
     override fun onBackProgressed(event: NavigationEvent) {
         if (settling) return
-        // Telegram's curve: most of the shrink comes in the first part of the drag (standard decelerate).
+        // Decelerated, as the spec asks: most of the shrink comes in the first part of the drag.
         val t = 1f - event.progress.coerceIn(0f, 1f)
         shrink = 1f - t * t * t
+        if (!startY.isNaN() && event.touchY > 0f) dragY = event.touchY - startY
     }
 
     override fun onBackCompleted() {
@@ -463,7 +483,13 @@ private class BackGesture(private val nav: Navigator, private val scope: Corouti
     override fun onBackCancelled() {
         if (settling || page == null) return
         settle {
-            animate(shrink, 0f, animationSpec = motion.defaultSpatialSpec()) { v, _ -> shrink = v }
+            val from = shrink
+            val y = dragY
+            animate(from, 0f, animationSpec = motion.defaultSpatialSpec()) { v, _ ->
+                shrink = v
+                // The page comes back down (or up) with the same spring.
+                dragY = if (from > 0f) y * (v / from) else 0f
+            }
             input.backCancelled()
         }
     }
@@ -484,6 +510,7 @@ private class BackGesture(private val nav: Navigator, private val scope: Corouti
             page = null
             under = null
             shrink = 0f
+            dragY = 0f
         }
     }
 }
@@ -491,7 +518,7 @@ private class BackGesture(private val nav: Navigator, private val scope: Corouti
 private val ScrimAlpha = 120f / 255f * 0.8f
 
 /** [BackGesture]'s drawing: the scrim over the page underneath, and the dragged page scaled, rounded and slid. */
-private fun Modifier.predictivePage(g: BackGesture, route: Route, corner: Shape): Modifier = this
+private fun Modifier.predictivePage(g: BackGesture, route: Route, corner: ScreenCorner): Modifier = this
     .drawBehind {
         if (g.page == route) {
             val a = ScrimAlpha * g.shrink.coerceIn(0f, 1f) * (1f - g.leave.value)
@@ -500,31 +527,36 @@ private fun Modifier.predictivePage(g: BackGesture, route: Route, corner: Shape)
     }
     .graphicsLayer {
         if (g.page != route) {
-            scaleX = 1f; scaleY = 1f; translationX = 0f; clip = false
+            scaleX = 1f; scaleY = 1f; translationX = 0f; translationY = 0f; clip = false
             return@graphicsLayer
         }
         val s = 1f - 0.1f * g.shrink
         scaleX = s; scaleY = s
-        val inset = 82.dp.toPx() / size.width
-        val y = if (g.touchY.isNaN() || size.height <= 0f) 0.5f else (g.touchY / size.height).coerceIn(0f, 1f)
-        transformOrigin = TransformOrigin(if (g.fromLeft) 1f - inset else inset, y)
-        translationX = (if (g.fromLeft) 1f else -1f) * g.leave.value * size.width
-        shape = corner
+        val margin = 8.dp.toPx()
+        val dir = if (g.fromLeft) 1f else -1f
+        val shiftX = (size.width / 20f - margin).coerceAtLeast(0f) * g.shrink
+        val maxY = (size.height / 20f - margin).coerceAtLeast(0f)
+        val y = if (size.height > 0f) (g.dragY / size.height).coerceIn(-1f, 1f) else 0f
+        translationX = dir * (shiftX + g.leave.value * size.width)
+        translationY = y * maxY * g.shrink.coerceIn(0f, 1f)
+        // The screen's own corners where it has them; on a square screen they grow to 32dp with the gesture.
+        shape = if (corner.radius > 0) corner
+            else androidx.compose.foundation.shape.RoundedCornerShape(32.dp.toPx() * g.shrink.coerceIn(0f, 1f))
         clip = true
     }
 
 /** The display's corner radius (Android 12+ reports it), so a page shrinking off it keeps the screen's shape. */
+private class ScreenCorner(private val view: android.view.View) : Shape {
+    val radius: Int get() = view.rootWindowInsets?.getRoundedCorner(android.view.RoundedCorner.POSITION_TOP_LEFT)?.radius ?: 0
+
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline =
+        Outline.Rounded(RoundRect(size.toRect(), CornerRadius(radius.toFloat())))
+}
+
 @Composable
-private fun rememberScreenCorner(): Shape {
+private fun rememberScreenCorner(): ScreenCorner {
     val view = LocalView.current
-    return remember(view) {
-        object : Shape {
-            override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
-                val r = view.rootWindowInsets?.getRoundedCorner(android.view.RoundedCorner.POSITION_TOP_LEFT)?.radius ?: 0
-                return Outline.Rounded(RoundRect(size.toRect(), CornerRadius(r.toFloat())))
-            }
-        }
-    }
+    return remember(view) { ScreenCorner(view) }
 }
 
 /** Fade through (M3, for unrelated destinations): the old one fades out quickly, the new one fades in growing from 92%. */
@@ -554,6 +586,7 @@ private fun DevicePageFor(route: Route, c: DeviceController) {
         is Route.About -> AboutPage(nav::back)
         is Route.Updates -> UpdatesPage(rememberAppUpdate(), c.firmware, s.model ?: s.name, nav::back)
         is Route.Features -> FeaturesPage(c, s.name, nav::back)
+        is Route.Hosts -> c.multipoint?.let { ConnectedDevicesPage(it, s.name, s.connected, nav::back) } ?: GoneBack()
         is Route.MicTest -> c.microphone?.let { MicTestPage(c, s.name, it, nav::back) } ?: GoneBack()
         is Route.Insight -> c.insights?.let { InsightsPage(route.which, it, live(s), nav::back) } ?: GoneBack()
         is Route.EqLibrary -> c.equalizer?.let { EqLibraryPage(it, nav::back) } ?: GoneBack()

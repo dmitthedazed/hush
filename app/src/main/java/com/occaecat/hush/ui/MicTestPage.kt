@@ -2,6 +2,8 @@
 
 package com.occaecat.hush.ui
 
+import androidx.compose.ui.res.stringResource
+import com.occaecat.hush.R as Res
 import androidx.compose.material3.toShape
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.text.style.TextAlign
@@ -39,9 +41,6 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -63,14 +62,9 @@ import kotlin.math.roundToInt
 
 /** The Device tab's entry to the mic test, for any device with a [Microphone]. */
 @Composable
-fun MicTestRow(modifier: Modifier, open: () -> Unit) {
-    Column(modifier) {
-        SectionHeader("Microphone", top = Space.s)
-        SegmentedGroup {
-            ValueRow(0, 1, Icons.Outlined.Mic, "Microphone test", null,
-                modifier = Modifier.sharedPage("mic"), onClick = open)
-        }
-    }
+fun MicTestRow(index: Int, count: Int, open: () -> Unit) {
+    ValueRow(index, count, Icons.Outlined.Mic, stringResource(Res.string.microphone_test), null,
+        modifier = Modifier.sharedPage("mic"), onClick = open)
 }
 
 /** Record a few seconds from the device's mic (or the phone's, to compare) and hear it back. Shared by every device. */
@@ -95,7 +89,7 @@ fun MicTestPage(c: DeviceController, name: String, mic: Microphone, onClose: () 
     val level = remember(test) { Animatable(0f) }
     LaunchedEffect(test) { test.state.map { it.level }.distinctUntilChanged().collectLatest { level.animateTo(it, motion.fastSpatialSpec()) } }
 
-    FullScreenPage("Microphone test", onClose) {
+    FullScreenPage(stringResource(Res.string.microphone_test), onClose) {
         val colors = MaterialTheme.colorScheme
         // The card's colour is drawn, not composed; the text's colour and the meter's follow on the same spring.
         val container by animateColorAsState(
@@ -103,17 +97,17 @@ fun MicTestPage(c: DeviceController, name: String, mic: Microphone, onClose: () 
                 MicTest.Phase.RECORDING -> colors.primaryContainer
                 MicTest.Phase.PLAYING -> colors.tertiaryContainer
                 MicTest.Phase.IDLE -> colors.surfaceContainerHigh
-            }, motion.defaultEffectsSpec(), label = "mic hero",
+            }, motion.defaultEffectsSpec(), label = stringResource(Res.string.mic_hero),
         )
         val onContainer by animateColorAsState(
             when (st.phase) {
                 MicTest.Phase.RECORDING -> colors.onPrimaryContainer
                 MicTest.Phase.PLAYING -> colors.onTertiaryContainer
                 MicTest.Phase.IDLE -> colors.onSurface
-            }, motion.defaultEffectsSpec(), label = "mic hero content",
+            }, motion.defaultEffectsSpec(), label = stringResource(Res.string.mic_hero_content),
         )
         val meter by animateColorAsState(
-            if (st.phase == MicTest.Phase.PLAYING) colors.tertiary else colors.primary, motion.defaultEffectsSpec(), label = "mic meter",
+            if (st.phase == MicTest.Phase.PLAYING) colors.tertiary else colors.primary, motion.defaultEffectsSpec(), label = stringResource(Res.string.mic_meter),
         )
         val hero = MaterialTheme.shapes.extraLarge
         Surface(
@@ -127,9 +121,9 @@ fun MicTestPage(c: DeviceController, name: String, mic: Microphone, onClose: () 
                 Spacer(Modifier.height(Space.l))
                 Text(
                     when (st.phase) {
-                        MicTest.Phase.RECORDING -> "Recording… speak now"
-                        MicTest.Phase.PLAYING -> "Playing back"
-                        MicTest.Phase.IDLE -> if (st.result != null) "How you sound" else "Ready"
+                        MicTest.Phase.RECORDING -> stringResource(Res.string.recording_speak_now)
+                        MicTest.Phase.PLAYING -> stringResource(Res.string.playing_back)
+                        MicTest.Phase.IDLE -> if (st.result != null) stringResource(Res.string.how_you_sound) else stringResource(Res.string.ready)
                     },
                     style = MaterialTheme.typography.headlineSmallEmphasized, textAlign = TextAlign.Center,
                 )
@@ -137,8 +131,8 @@ fun MicTestPage(c: DeviceController, name: String, mic: Microphone, onClose: () 
                 Text(
                     when (st.phase) {
                         MicTest.Phase.RECORDING -> "$secondsLeft s left"
-                        MicTest.Phase.PLAYING -> "Through $name"
-                        MicTest.Phase.IDLE -> if (source == MicTest.Source.DEVICE) name else "Phone"
+                        MicTest.Phase.PLAYING -> stringResource(Res.string.through, name)
+                        MicTest.Phase.IDLE -> if (source == MicTest.Source.DEVICE) name else stringResource(Res.string.phone)
                     },
                     style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center, color = onContainer.copy(alpha = 0.75f),
                 )
@@ -153,14 +147,10 @@ fun MicTestPage(c: DeviceController, name: String, mic: Microphone, onClose: () 
             }
         }
         Spacer(Modifier.height(Space.m))
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            listOf(MicTest.Source.DEVICE to name, MicTest.Source.PHONE to "Phone").forEachIndexed { i, (s, label) ->
-                SegmentedButton(
-                    selected = source == s, onClick = { source = s }, enabled = !busy,
-                    shape = SegmentedButtonDefaults.itemShape(i, 2),
-                ) { Text(label, maxLines = 1) }
-            }
-        }
+        ConnectedChoice(
+            listOf(MicTest.Source.DEVICE to name, MicTest.Source.PHONE to stringResource(Res.string.phone)),
+            selected = source, modifier = Modifier.fillMaxWidth(), enabled = !busy,
+        ) { source = it }
         Spacer(Modifier.height(Space.m))
         Button(
             onClick = {
@@ -178,9 +168,9 @@ fun MicTestPage(c: DeviceController, name: String, mic: Microphone, onClose: () 
             Icon(if (busy) Icons.Outlined.Stop else Icons.Outlined.Mic, null)
             Spacer(Modifier.width(Space.s))
             Text(when {
-                busy -> "Stop"
-                st.result != null -> "Record again"
-                else -> "Record 5 seconds"
+                busy -> stringResource(Res.string.stop)
+                st.result != null -> stringResource(Res.string.record_again)
+                else -> stringResource(Res.string.record_5_seconds)
             }, style = MaterialTheme.typography.titleMedium)
         }
         st.error?.let {
@@ -191,22 +181,21 @@ fun MicTestPage(c: DeviceController, name: String, mic: Microphone, onClose: () 
             }
         }
         st.result?.let { r ->
-            SectionHeader("Last recording")
+            SectionHeader(stringResource(Res.string.last_recording))
             SegmentedGroup {
-                InfoRow(0, 3, Icons.Outlined.Mic, "Recorded from", "${r.from} · ${r.sampleRate / 1000} kHz")
-                InfoRow(1, 3, Icons.Outlined.GraphicEq, "Loudest",
+                InfoRow(0, 3, Icons.Outlined.Mic, stringResource(Res.string.recorded_from), "${r.from} · ${r.sampleRate / 1000} kHz")
+                InfoRow(1, 3, Icons.Outlined.GraphicEq, stringResource(Res.string.loudest),
                     "%.0f dBFS".format(r.peakDb) + when {
-                        r.clipped -> " · too loud, it clipped"
-                        r.peakDb > -3 -> " · close to clipping"
-                        r.peakDb < -30 -> " · quiet, speak closer"
+                        r.clipped -> stringResource(Res.string.too_loud_it_clipped)
+                        r.peakDb > -3 -> stringResource(Res.string.close_to_clipping)
+                        r.peakDb < -30 -> stringResource(Res.string.quiet_speak_closer)
                         else -> " · good"
                     })
-                InfoRow(2, 3, Icons.Outlined.VolumeUp, "Background", "%.0f dBFS".format(r.floorDb) + if (r.floorDb > -40) " · noisy" else " · quiet")
+                InfoRow(2, 3, Icons.Outlined.VolumeUp, stringResource(Res.string.background), stringResource(if (r.floorDb > -40) Res.string.mic_background_noisy else Res.string.mic_background_quiet, r.floorDb))
             }
         }
         mic.note?.let {
-            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = Space.s, vertical = Space.m))
+            Note(it)
         }
     }
 }

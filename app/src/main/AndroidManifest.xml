@@ -7,12 +7,62 @@
     <!-- The add screen looks for headphones in pairing mode; never used to work out where the phone is. -->
     <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+
+    <!--
+      What the brand modules and :devices:api need on a phone. It is declared here and not in their own manifests
+      because those are merged into the TV and watch apps too, which hold a session and nothing else
+      (docs/EXTENDING.md, "Manifest entries").
+    -->
+    <!-- Updates (Hush installs its own releases from GitHub), AutoEq, product renders, firmware checks. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Scenes and automation: activity transitions, places (geofences), the app that's playing. -->
+    <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
+    <!-- The phone-side equalizer and Sony's session are kept alive by foreground services while they run. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+
+    <uses-feature android:name="android.hardware.bluetooth" android:required="true" />
+    <!-- Apple EarPods (USB-C). -->
+    <uses-feature android:name="android.hardware.usb.host" android:required="false" />
+
+    <!--
+      Plugins (docs/PLUGINS.md): separate APKs with a service only Hush can bind. The permission is Hush's own and
+      signature-level, so holding it means being Hush; a plugin demands it on its service and may be signed by anyone.
+    -->
+    <permission
+        android:name="com.occaecat.hush.permission.BIND_PLUGIN"
+        android:protectionLevel="signature" />
+    <uses-permission android:name="com.occaecat.hush.permission.BIND_PLUGIN" />
+    <queries>
+        <intent>
+            <action android:name="com.occaecat.hush.plugin.PLUGIN" />
+        </intent>
+        <!-- The Find page opens Google's Find Hub when it is installed. -->
+        <package android:name="com.google.android.apps.adm" />
+        <!-- AI assistant: voice mode in these apps. -->
+        <package android:name="com.openai.chatgpt" />
+        <package android:name="com.anthropic.claude" />
+        <!-- App profiles: the picker lists launchable apps. -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    
+    </queries>
+
     <application
         android:name=".HushApplication"
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"
         android:label="Hush"
-        android:description="@string/xposed_description"
         android:supportsRtl="true"
         android:theme="@style/Theme.Hush">
         <activity
@@ -83,6 +133,13 @@
             <meta-data android:name="android.service.quicksettings.ACTIVE_TILE" android:value="true" />
         </service>
 
+        <!-- A plugin whose process was started by someone else asks to be bound; it carries and grants nothing. -->
+        <receiver android:name="com.occaecat.hush.plugins.PluginWakeReceiver" android:exported="true">
+            <intent-filter>
+                <action android:name="com.occaecat.hush.plugin.WAKE" />
+            </intent-filter>
+        </receiver>
+
         <!-- Commands from the Hush watch app (Wearable Data Layer). -->
         <service
             android:name="com.occaecat.hush.wear.PhoneWearService"
@@ -92,5 +149,128 @@
                 <data android:scheme="wear" android:host="*" android:pathPrefix="/hush/command" />
             </intent-filter>
         </service>
+
+        <!-- ================= :devices:api, phone-only parts ================= -->
+        <service
+            android:name="com.occaecat.hush.wired.PhoneEqService"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice" />
+        <receiver
+            android:name="com.occaecat.hush.update.InstallReceiver"
+            android:exported="false" />
+        <receiver
+            android:name="com.occaecat.hush.sound.AutomationReceiver"
+            android:exported="false" />
+
+        <!-- App profiles: notification access is what lets Hush see which app is playing. -->
+        <service
+            android:name="com.occaecat.hush.sound.MediaWatcher"
+            android:exported="true"
+            android:label="Hush app profiles"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+    
+
+        <!-- ================= :devices:sony, phone-only parts ================= -->
+        <service
+            android:name="com.occaecat.hush.features.FirmwareJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+        <service
+            android:name="com.occaecat.hush.HushService"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice" />
+
+        <receiver android:name="com.occaecat.hush.AclReceiver" android:exported="true">
+            <intent-filter>
+                <action android:name="android.bluetooth.device.action.ACL_CONNECTED" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- The headset check's report files, attached to the mail. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.reports"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/report_paths" />
+        </provider>
+
+        <!-- Scene shortcuts (a long press on the icon, or pinned from the scene editor) land here; nothing is drawn. -->
+        <activity
+            android:name="com.occaecat.hush.SceneShortcutActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay" />
+
+        <!-- The quick panel over whatever is on screen; plugins and shell integrations open it by this action. -->
+        <activity
+            android:name="com.occaecat.hush.DeviceCardPanelActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:theme="@style/Theme.Hush.Panel"
+            android:taskAffinity="com.occaecat.hush.panel"
+            android:launchMode="singleTask">
+            <intent-filter>
+                <action android:name="com.occaecat.hush.action.DEVICE_PANEL" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
+
+
+        <!-- AI assistant: Hush's "Ask …" shortcuts and in-app buttons. -->
+        <activity
+            android:name="com.occaecat.hush.assistant.VoiceCommandActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="com.occaecat.hush.ASK" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+        <!-- The headphones' voice button (VOICE_COMMAND); enabled only while ChatGPT or Claude is chosen. -->
+        <activity
+            android:name="com.occaecat.hush.assistant.VoiceCommandHandler"
+            android:enabled="false"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:label="Hush AI assistant"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.VOICE_COMMAND" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
+    
+
+        <!-- ================= :devices:apple ================= -->
+        <activity
+            android:name="com.occaecat.hush.apple.UsbAttachedActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED" />
+            </intent-filter>
+            <meta-data android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED" android:resource="@xml/usb_earpods" />
+        </activity>
+    
     </application>
 </manifest>

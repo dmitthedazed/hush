@@ -2,6 +2,8 @@
 
 package com.occaecat.hush.ui
 
+import androidx.compose.ui.res.stringResource
+import com.occaecat.hush.sony.R as Res
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -119,11 +121,11 @@ fun HeadsetAlertDialog(type: Int, actionType: Int, onAnswer: (Int, Boolean) -> U
     val askYesNo = actionType == 1
     AlertDialog(
         onDismissRequest = { onAnswer(type, false) },
-        title = { Text("Headphones") },
-        text = { Text(Labels.headsetAlerts[type] ?: "The headphones need your confirmation (message $type).") },
-        confirmButton = { TextButton(onClick = { onAnswer(type, true) }) { Text(if (askYesNo) "Change" else "OK") } },
+        title = { Text(stringResource(Res.string.headphones)) },
+        text = { Text(Labels.headsetAlerts[type] ?: stringResource(Res.string.the_headphones_need_your_confirmation_message, type)) },
+        confirmButton = { TextButton(onClick = { onAnswer(type, true) }) { Text(if (askYesNo) stringResource(Res.string.change) else "OK") } },
         dismissButton = if (askYesNo) {
-            { TextButton(onClick = { onAnswer(type, false) }) { Text("Cancel") } }
+            { TextButton(onClick = { onAnswer(type, false) }) { Text(stringResource(Res.string.cancel)) } }
         } else null,
     )
 }
@@ -142,9 +144,9 @@ fun ReconnectingBanner(state: HeadphonesState, modifier: Modifier = Modifier) {
             LoadingIndicator(Modifier.size(48.dp), color = MaterialTheme.colorScheme.onTertiaryContainer)
             Spacer(Modifier.width(Space.m))
             Column {
-                Text("Reconnecting", style = MaterialTheme.typography.titleMediumEmphasized)
+                Text(stringResource(Res.string.reconnecting), style = MaterialTheme.typography.titleMediumEmphasized)
                 Text(
-                    (state.reconnectReason ?: "Connection lost") + ". This takes a few seconds.",
+                    stringResource(Res.string.reconnect_takes_a_few_seconds, state.reconnectReason ?: stringResource(Res.string.connection_lost)),
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }

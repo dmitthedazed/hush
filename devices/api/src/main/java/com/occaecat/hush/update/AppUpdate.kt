@@ -69,7 +69,7 @@ object AppUpdate {
             ?.let { runCatching { fromJson(it) }.getOrNull() }
             ?.takeIf { System.currentTimeMillis() - it.checkedAt < TTL_MS }
             ?.let { return@withContext Result(have, it) }
-        val c = URL("https://api.github.com/repos/$REPO/releases/latest").openConnection() as HttpURLConnection
+        val c = com.occaecat.hush.net.Online.open("https://api.github.com/repos/$REPO/releases/latest")
         c.connectTimeout = 10_000; c.readTimeout = 20_000
         c.setRequestProperty("Accept", "application/vnd.github+json")
         c.setRequestProperty("User-Agent", "Hush/$have")
@@ -187,7 +187,7 @@ object AppUpdate {
     fun dismissError() { if (_install.value is Install.Failed) _install.value = Install.Idle }
 
     private fun download(url: String, to: File, progress: (Long, Long?) -> Unit) {
-        val c = URL(url).openConnection() as HttpURLConnection
+        val c = com.occaecat.hush.net.Online.open(url)
         c.connectTimeout = 10_000; c.readTimeout = 30_000
         c.setRequestProperty("User-Agent", "Hush")
         try {
@@ -211,7 +211,7 @@ object AppUpdate {
     }
 
     private fun fetch(url: String): ByteArray {
-        val c = URL(url).openConnection() as HttpURLConnection
+        val c = com.occaecat.hush.net.Online.open(url)
         c.connectTimeout = 10_000; c.readTimeout = 20_000
         try {
             if (c.responseCode != 200) error("HTTP ${c.responseCode}")

@@ -29,8 +29,23 @@ interface DeviceModule {
     /** Trademarks and where the module's images and data come from, for About; null when there is nothing to say. */
     val notice: String? get() = null
 
-    /** Once, from `Application.onCreate`: start watching for devices, restore settings. */
+    /**
+     * The apps this brand runs in. A brand with a control channel works everywhere; one that needs the phone itself
+     * (a phone-side EQ for a USB accessory) names the phone only.
+     */
+    val shells: Set<Shell> get() = Shell.entries.toSet()
+
+    /**
+     * Once, from `Application.onCreate`: start watching for devices, restore settings. Phone-only work (background
+     * services, automation, widgets) is skipped unless [Shell.current] is the phone.
+     */
     fun init(context: Context) {}
+
+    /**
+     * Whether this brand's sessions may come back by themselves (the headphones reconnecting, music starting). The
+     * watch turns it off while the phone is in charge, so two Hushes never fight over one control channel.
+     */
+    fun setAutoReconnect(allowed: Boolean) {}
 
     /**
      * Live devices: what this module is talking to or holding right now ([Device.active] = connected). The shell
@@ -66,6 +81,12 @@ interface DeviceModule {
 
     /** The user removed [device] from Hush: forget its connection settings. */
     fun onRemove(device: Device) {}
+
+    /**
+     * "Close the app completely": let go of every control channel and stop the module's services, so another
+     * controlling app can take the headphones. Nothing may reconnect by itself afterwards; the process ends next.
+     */
+    fun release() {}
 
     /** An intent that reached the app's activity (deep links, notification extras). */
     fun onIntent(context: Context, intent: Intent) {}
@@ -103,9 +124,6 @@ val Transport.icon: ImageVector get() = when (this) {
     Transport.WIRED -> Icons.Outlined.Cable
 }
 
-/** "plugged in" / "paired with this phone", for the add screens. */
-val Transport.found: String get() = if (this == Transport.BLUETOOTH) "paired with this phone" else "plugged in"
-
 /** What a device page needs from the shell: the other devices, and a way to switch to one. */
 interface DeviceHost {
     val current: Device?
@@ -120,6 +138,12 @@ interface DeviceHost {
 }
 
 val LocalDeviceHost = compositionLocalOf<DeviceHost?> { null }
+
+/**
+ * The shell's row that opens the Connected devices page, as (index, count) in a segmented group; null when the
+ * device has no [Multipoint] or the shell has no such page. See [DeviceController.placesConnectedDevices].
+ */
+val LocalConnectedDevicesRow = compositionLocalOf<(@androidx.compose.runtime.Composable (Int, Int) -> Unit)?> { null }
 
 /** The shell's launcher activity, for notifications and widgets in device modules (they can't see :app's classes). */
 fun appIntent(context: Context): Intent =

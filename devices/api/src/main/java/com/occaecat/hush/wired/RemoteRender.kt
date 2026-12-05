@@ -23,11 +23,12 @@ object RemoteRender {
     @Volatile private var engine: HttpEngine? = null
 
     private fun open(context: Context, url: String): HttpURLConnection {
+        com.occaecat.hush.net.Online.check()
         if (SdkExtensions.getExtensionVersion(Build.VERSION_CODES.S) >= 7) runCatching {
             val e = engine ?: HttpEngine.Builder(context.applicationContext).setUserAgent(BROWSER_UA).build().also { engine = it }
             return e.openConnection(URL(url)) as HttpURLConnection
         }
-        return URL(url).openConnection() as HttpURLConnection
+        return com.occaecat.hush.net.Online.open(url)
     }
 
     /** [trim]: crop transparent margins (renders that sit small in a padded square). */

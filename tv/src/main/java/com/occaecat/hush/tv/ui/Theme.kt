@@ -48,8 +48,32 @@ fun HushTvTheme(content: @Composable () -> Unit) {
 }
 
 /**
+ * Around anything a brand module draws itself (its product render): those composables are written for the phone's
+ * Material 3 theme, so they get the TV palette under the phone's role names instead of the library's light default.
+ */
+@Composable
+fun BrandTheme(content: @Composable () -> Unit) {
+    val tv = MaterialTheme.colorScheme
+    androidx.compose.material3.MaterialTheme(
+        colorScheme = androidx.compose.material3.darkColorScheme(
+            primary = tv.primary, onPrimary = tv.onPrimary,
+            primaryContainer = tv.primaryContainer, onPrimaryContainer = tv.onPrimaryContainer,
+            secondary = tv.secondary, onSecondary = tv.onSecondary,
+            secondaryContainer = tv.secondaryContainer, onSecondaryContainer = tv.onSecondaryContainer,
+            tertiary = tv.tertiary, onTertiary = tv.onTertiary,
+            tertiaryContainer = tv.tertiaryContainer, onTertiaryContainer = tv.onTertiaryContainer,
+            background = tv.background, onBackground = tv.onBackground,
+            surface = tv.surface, onSurface = tv.onSurface,
+            surfaceVariant = tv.surfaceVariant, onSurfaceVariant = tv.onSurfaceVariant,
+            error = tv.error, onError = tv.onError, outline = tv.border, outlineVariant = tv.borderVariant,
+        ),
+        content = content,
+    )
+}
+
+/**
  * The TV layout grid on the 960×540 dp canvas (design/ui/tv/guides/styles/layouts):
- * 48 dp side / 27 dp top-bottom overscan-safe margins, 20 dp gutters.
+ * 48 dp side / 27 dp top-bottom overscan-safe margins, 20 dp gutters. Every size the screens use is named here.
  */
 object Tv {
     val SideMargin = 48.dp
@@ -57,4 +81,22 @@ object Tv {
     val Gutter = 20.dp
     val Gap = 12.dp
     val Small = 8.dp
+
+    /** Width of the icon-only drawer; in modal mode the content sits under it, so it is padded by this much. */
+    val CollapsedDrawer = 80.dp
+    /** The status pane beside the sections, and the square its render sits in. */
+    val StatusPane = 220.dp
+    /** The render on the screens before a session. */
+    val EntryRender = 300.dp
+    val ModeTile = 96.dp
+    val EqBand = 184.dp
+    val Track = 8.dp
+    val RowPadding = 16.dp
+    val DialogMin = 360.dp
+    val DialogMax = 480.dp
+
+    /** How much a focused element grows: the TV focus system's size indication. */
+    const val RowFocus = 1.02f
+    const val BandFocus = 1.04f
+    const val TileFocus = 1.05f
 }

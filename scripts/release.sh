@@ -19,7 +19,7 @@ KS=${KEYSTORE:-$HOME/.android/debug.keystore}
 KS_PASS=${KEYSTORE_PASS:-android}
 KS_ALIAS=${KEY_ALIAS:-androiddebugkey}
 
-./gradlew :app:assembleRelease :wear:assembleRelease :tv:assembleRelease -q
+./gradlew :app:assembleRelease :wear:assembleRelease :tv:assembleRelease :plugins:coloros:assembleRelease -q
 
 out=dist/release-$version
 rm -rf "$out"; mkdir -p "$out"
@@ -30,6 +30,11 @@ for m in app:phone wear:wear tv:tv; do
         --out "$out/hush-$version-$name.apk" "$out/aligned.apk" 2>/dev/null
     rm "$out/aligned.apk" "$out/hush-$version-$name.apk.idsig" 2>/dev/null || true
 done
+# Plugins are separate APKs (docs/PLUGINS.md); the ColorOS one ships next to the apps.
+"$BT/zipalign" -f -p 4 plugins/coloros/build/outputs/apk/release/coloros-release-unsigned.apk "$out/aligned.apk"
+"$BT/apksigner" sign --ks "$KS" --ks-pass "pass:$KS_PASS" --ks-key-alias "$KS_ALIAS" \
+    --out "$out/hush-$version-plugin-coloros.apk" "$out/aligned.apk" 2>/dev/null
+rm "$out/aligned.apk" "$out/hush-$version-plugin-coloros.apk.idsig" 2>/dev/null || true
 (cd "$out" && sha256sum hush-*.apk > SHA256SUMS.txt)
 cat "$out/SHA256SUMS.txt"
 

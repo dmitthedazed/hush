@@ -2,6 +2,8 @@
 
 package com.occaecat.hush.ui
 
+import androidx.compose.ui.res.stringResource
+import com.occaecat.hush.R as Res
 import android.content.Intent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
@@ -71,36 +73,21 @@ fun EqLibraryPage(eq: Equalizer, onClose: () -> Unit) {
     val current = ui
     val range = current?.range ?: -10..10
 
-    FullScreenPage("EQ library", onClose) {
-        eq.libraryNote?.let {
-            Text(
-                it,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = Space.s),
-            )
-        }
+    FullScreenPage(stringResource(Res.string.eq_library), onClose) {
+        eq.libraryNote?.let { Note(it, lead = true) }
         Spacer(Modifier.height(Space.m))
         Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
             FilledTonalButton(onClick = { naming = true }, enabled = current?.levels?.isNotEmpty() == true, modifier = Modifier.weight(1f).height(48.dp)) {
-                Icon(Icons.Outlined.Save, null, Modifier.size(18.dp)); Spacer(Modifier.width(Space.s)); Text("Save current")
+                Icon(Icons.Outlined.Save, null, Modifier.size(18.dp)); Spacer(Modifier.width(Space.s)); Text(stringResource(Res.string.save_current))
             }
             FilledTonalButton(onClick = { importing = true }, enabled = current != null, modifier = Modifier.weight(1f).height(48.dp)) {
-                Icon(Icons.Outlined.ContentPaste, null, Modifier.size(18.dp)); Spacer(Modifier.width(Space.s)); Text("Import")
+                Icon(Icons.Outlined.ContentPaste, null, Modifier.size(18.dp)); Spacer(Modifier.width(Space.s)); Text(stringResource(Res.string.import_label))
             }
         }
         Spacer(Modifier.height(Space.m))
-        if (items.isEmpty()) {
-            Column(Modifier.fillMaxWidth().padding(vertical = 48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                ShapeBadge(Icons.Outlined.Equalizer, size = 72.dp)
-                Spacer(Modifier.height(Space.m))
-                Text("No saved curves yet", style = MaterialTheme.typography.titleMedium)
-                Text(
-                    "Save the current EQ, import a code, or keep results from AutoEq and the sound tools.",
-                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
-                )
-            }
-        }
+        if (items.isEmpty()) EmptyState(
+            Icons.Outlined.Equalizer, stringResource(Res.string.no_saved_curves_yet), stringResource(Res.string.save_the_current_eq_import_a),
+        )
         Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
             items.forEachIndexed { i, item ->
                 var menu by remember { mutableStateOf(false) }
@@ -109,24 +96,24 @@ fun EqLibraryPage(eq: Equalizer, onClose: () -> Unit) {
                     shapes = segShapes(index = i, count = items.size),
                     colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                     leadingContent = { CurveShape(item.levels, range, Modifier.size(width = 56.dp, height = 32.dp)) },
-                    supportingContent = { Text(item.source ?: "Tap to apply", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    supportingContent = { Text(item.source ?: stringResource(Res.string.tap_to_apply), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     trailingContent = {
                         Box {
-                            IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.Edit, "More") }
+                            IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.Edit, stringResource(Res.string.more)) }
                             DropdownMenu(menu, { menu = false }) {
                                 eq.slots.forEach { (slot, name) ->
-                                    DropdownMenuItem(text = { Text("Save to $name") }, onClick = { menu = false; eq.saveToSlot(slot, item.levels) })
+                                    DropdownMenuItem(text = { Text(stringResource(Res.string.save_to, name)) }, onClick = { menu = false; eq.saveToSlot(slot, item.levels) })
                                 }
-                                DropdownMenuItem(text = { Text("Rename") }, leadingIcon = { Icon(Icons.Outlined.Edit, null) },
+                                DropdownMenuItem(text = { Text(stringResource(Res.string.rename)) }, leadingIcon = { Icon(Icons.Outlined.Edit, null) },
                                     onClick = { menu = false; renaming = item })
-                                DropdownMenuItem(text = { Text("Share code") }, leadingIcon = { Icon(Icons.Outlined.Share, null) }, onClick = {
+                                DropdownMenuItem(text = { Text(stringResource(Res.string.share_code)) }, leadingIcon = { Icon(Icons.Outlined.Share, null) }, onClick = {
                                     menu = false
                                     context.startActivity(Intent.createChooser(
                                         Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, EqLibrary.shareCode(item)),
                                         item.name,
                                     ))
                                 })
-                                DropdownMenuItem(text = { Text("Delete") }, leadingIcon = { Icon(Icons.Outlined.DeleteOutline, null) },
+                                DropdownMenuItem(text = { Text(stringResource(Res.string.delete)) }, leadingIcon = { Icon(Icons.Outlined.DeleteOutline, null) },
                                     onClick = { menu = false; deleting = item })
                             }
                         }
@@ -135,23 +122,22 @@ fun EqLibraryPage(eq: Equalizer, onClose: () -> Unit) {
                 )
             }
         }
-        Spacer(Modifier.height(Space.l))
     }
 
-    if (naming && current != null) NameDialog("Save current EQ", current.preset, "Save") { name ->
+    if (naming && current != null) NameDialog(stringResource(Res.string.save_current_eq), current.preset, stringResource(Res.string.save)) { name ->
         naming = false
         if (name != null) EqLibrary.save(name, eq.layout, current.levels, "Saved from ${current.preset}")
     }
     renaming?.let { item ->
-        NameDialog("Rename", item.name, "Rename") { name -> renaming = null; if (name != null) EqLibrary.rename(item.id, name) }
+        NameDialog(stringResource(Res.string.rename), item.name, stringResource(Res.string.rename)) { name -> renaming = null; if (name != null) EqLibrary.rename(item.id, name) }
     }
     deleting?.let { item ->
         ConfirmDialog(
-            "Automations that use it will stop changing the EQ.",
+            stringResource(Res.string.automations_that_use_it_will_stop),
             onConfirm = { EqLibrary.delete(item.id); deleting = null },
             onDismiss = { deleting = null },
-            title = "Delete “${item.name}”?",
-            confirm = "Delete",
+            title = stringResource(Res.string.delete_2, item.name),
+            confirm = stringResource(Res.string.delete),
         )
     }
     if (importing && current != null) {
@@ -159,23 +145,23 @@ fun EqLibraryPage(eq: Equalizer, onClose: () -> Unit) {
         val parsed = EqLibrary.parseCode(text, eq.layout, current.levels.size, range, current.bandRanges)
         AlertDialog(
             onDismissRequest = { importing = false },
-            title = { Text("Import EQ code") },
+            title = { Text(stringResource(Res.string.import_eq_code)) },
             text = {
                 Column {
-                    Text("Paste a code shared from Hush (HUSHEQ…).", style = MaterialTheme.typography.bodyMedium)
+                    Text(stringResource(Res.string.paste_a_code_shared_from_hush), style = MaterialTheme.typography.bodyMedium)
                     Spacer(Modifier.height(Space.s))
                     OutlinedTextField(text, { text = it }, minLines = 2, isError = text.isNotBlank() && parsed == null)
                     if (text.isNotBlank() && parsed == null) {
-                        Text("Not a valid code for this equalizer", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                        Text(stringResource(Res.string.not_a_valid_code_for_this), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                     }
                 }
             },
             confirmButton = {
                 TextButton(onClick = { parsed?.let { (name, lv) -> EqLibrary.save(name, eq.layout, lv, "Imported") }; importing = false }, enabled = parsed != null) {
-                    Text("Import")
+                    Text(stringResource(Res.string.import_label))
                 }
             },
-            dismissButton = { TextButton(onClick = { importing = false }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { importing = false }) { Text(stringResource(Res.string.cancel_2)) } },
         )
     }
 }
@@ -204,10 +190,10 @@ private fun NameDialog(title: String, initial: String, confirm: String, onDone: 
         onDismissRequest = { onDone(null) },
         title = { Text(title) },
         text = {
-            OutlinedTextField(text, { text = it.take(40) }, singleLine = true, label = { Text("Name") },
+            OutlinedTextField(text, { text = it.take(40) }, singleLine = true, label = { Text(stringResource(Res.string.name)) },
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done))
         },
         confirmButton = { TextButton(onClick = { onDone(text) }, enabled = text.isNotBlank()) { Text(confirm) } },
-        dismissButton = { TextButton(onClick = { onDone(null) }) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = { onDone(null) }) { Text(stringResource(Res.string.cancel_2)) } },
     )
 }

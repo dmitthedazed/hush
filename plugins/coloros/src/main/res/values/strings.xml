@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Hush · ColorOS</string>
+    <string name="plugin_label">ColorOS integration</string>
+    <string name="plugin_description">Your headphones as a card in My Devices, switches in Bluetooth settings and the quick connect card. Needs an Xposed framework.</string>
+    <string name="xposed_description">Shows the headphones Hush controls as a card in ColorOS My Devices.</string>
+    <string name="mode_cancelling">Noise cancelling</string>
+    <string name="mode_ambient">Ambient sound</string>
+    <string name="mode_off">Off</string>
+    <string name="status_connected">Connected</string>
+    <string name="status_battery">Battery %1$d%%</string>
+    <string name="headphones">Headphones</string>
+</resources>

@@ -2,6 +2,8 @@
 
 package com.occaecat.hush.ui
 
+import androidx.compose.ui.res.stringResource
+import com.occaecat.hush.R as Res
 import android.content.Intent
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -100,7 +102,6 @@ private val COMPONENTS = listOf(
     Component("kotlinx.coroutines", "JetBrains", "Apache License 2.0", APACHE),
     Component("Google Play services (location, wearable)", "Google", "Android Software Development Kit License",
         "https://developer.android.com/studio/terms"),
-    Component("libxposed API", "LibXposed", "Apache License 2.0", "https://github.com/libxposed/api"),
     Component("AutoEq headphone measurements", "Jaakko Pasanen", "MIT License", "https://github.com/jaakkopasanen/AutoEq/blob/master/LICENSE"),
 )
 
@@ -113,7 +114,7 @@ fun AboutPage(onClose: () -> Unit) {
         Unit
     }
     var licenses by remember { mutableStateOf(false) }
-    FullScreenPage("About Hush", onClose) {
+    FullScreenPage(stringResource(Res.string.about_hush), onClose) {
         // ---- identity
         Column(Modifier.fillMaxWidth().padding(vertical = Space.l), horizontalAlignment = Alignment.CenterHorizontally) {
             Box(
@@ -123,13 +124,13 @@ fun AboutPage(onClose: () -> Unit) {
                 Icon(painterResource(R.drawable.ic_xm4_glyph), null, Modifier.size(64.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
             }
             Spacer(Modifier.height(Space.m))
-            Text("Hush", style = MaterialTheme.typography.displaySmallEmphasized)
+            Text(stringResource(Res.string.hush), style = MaterialTheme.typography.displaySmallEmphasized)
             Text("Version ${info.versionName} (${info.longVersionCode})", style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.primary)
         }
 
         // ---- author
-        SectionHeader("Made by")
+        SectionHeader(stringResource(Res.string.made_by))
         val people by produceState<List<Contributor>?>(null) { value = withContext(Dispatchers.IO) { loadContributors(context) } }
         var featuring by remember { mutableStateOf(false) }
         SegmentedGroup {
@@ -139,25 +140,22 @@ fun AboutPage(onClose: () -> Unit) {
         if (featuring) FeaturingSheet(people.orEmpty(), open) { featuring = false }
 
         // ---- project
-        SectionHeader("Project")
+        SectionHeader(stringResource(Res.string.project))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
-            ProjectButton(0, Icons.Outlined.Code, "Source code") { open(HushLinks.REPO) }
-            ProjectButton(1, Icons.Outlined.BugReport, "Report a problem") { open(HushLinks.ISSUES) }
-            ProjectButton(2, Icons.Outlined.Description, "Licenses") { licenses = true }
+            ProjectButton(0, Icons.Outlined.Code, stringResource(Res.string.source_code)) { open(HushLinks.REPO) }
+            ProjectButton(1, Icons.Outlined.BugReport, stringResource(Res.string.report_a_problem)) { open(HushLinks.ISSUES) }
+            ProjectButton(2, Icons.Outlined.Description, stringResource(Res.string.licenses)) { licenses = true }
         }
         if (licenses) LicensesSheet(open) { licenses = false }
 
         // ---- notices
-        SectionHeader("Notices")
-        Text(
-            // Each brand module brings its own trademarks and sources.
+        SectionHeader(stringResource(Res.string.notices))
+        Note(// Each brand module brings its own trademarks and sources.
             (com.occaecat.hush.DeviceModules.all.mapNotNull { it.notice } +
-                "AutoEq results are computed from measurements by Jaakko Pasanen and contributors (MIT License).")
-                .joinToString("\n\n"),
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = Space.s),
-        )
-        Spacer(Modifier.height(Space.l))
+                stringResource(Res.string.autoeq_results_are_computed_from_measurements) +
+                // Codec and profile names are shown as plain text; their owners are credited here.
+                stringResource(Res.string.about_codec_trademarks, com.occaecat.hush.devices.AudioFormat.trademarkNotice))
+                .joinToString("\n\n"))
     }
 }
 
@@ -168,7 +166,7 @@ private data class Contributor(val login: String, val commits: Int, val avatar: 
 private fun cachedAvatar(context: android.content.Context, login: String, url: String): ImageBitmap? = runCatching {
     val f = File(context.cacheDir, "avatar_$login.png")
     if (f.length() == 0L) {
-        val c = URL(url).openConnection() as HttpURLConnection
+        val c = com.occaecat.hush.net.Online.open(url)
         c.connectTimeout = 8_000; c.readTimeout = 10_000
         try { if (c.responseCode == 200) c.inputStream.use { i -> f.outputStream().use { i.copyTo(it) } } } finally { c.disconnect() }
     }
@@ -183,7 +181,7 @@ private fun loadContributors(context: android.content.Context): List<Contributor
     val f = File(context.cacheDir, "contributors.json")
     val fresh = System.currentTimeMillis() - f.lastModified() < 24 * 60 * 60 * 1000L
     if (!fresh || f.length() == 0L) runCatching {
-        val c = URL(HushLinks.CONTRIBUTORS_API).openConnection() as HttpURLConnection
+        val c = com.occaecat.hush.net.Online.open(HushLinks.CONTRIBUTORS_API)
         c.connectTimeout = 8_000; c.readTimeout = 10_000
         c.setRequestProperty("Accept", "application/vnd.github+json")
         try { if (c.responseCode == 200) f.writeText(c.inputStream.bufferedReader().readText()) } finally { c.disconnect() }
@@ -234,9 +232,9 @@ private fun LicensesSheet(open: (String) -> Unit, onDismiss: () -> Unit) {
         Column(
             Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Space.m).padding(bottom = Space.l).navigationBarsPadding(),
         ) {
-            Text("Open-source licenses", style = MaterialTheme.typography.headlineSmallEmphasized, modifier = Modifier.padding(start = Space.s))
+            Text(stringResource(Res.string.open_source_licenses), style = MaterialTheme.typography.headlineSmallEmphasized, modifier = Modifier.padding(start = Space.s))
             Text(
-                "Hush is built on ${COMPONENTS.size} open-source components.",
+                stringResource(Res.string.hush_is_built_on_open_source, COMPONENTS.size),
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(start = Space.s, top = Space.xs, bottom = Space.m),
             )
@@ -263,9 +261,9 @@ private fun FeaturingRow(people: List<Contributor>, shape: Shape, onClick: () ->
     val colors = MaterialTheme.colorScheme
     Surface(onClick = onClick, modifier = Modifier.fillMaxWidth(), shape = shape, color = colors.surfaceContainerHigh) {
         Row(Modifier.padding(horizontal = Space.m, vertical = Space.s).heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Featuring", style = MaterialTheme.typography.titleSmall, color = colors.onSurfaceVariant, modifier = Modifier.weight(1f))
+            Text(stringResource(Res.string.featuring), style = MaterialTheme.typography.titleSmall, color = colors.onSurfaceVariant, modifier = Modifier.weight(1f))
             if (people.isEmpty()) {
-                Text("you?", style = MaterialTheme.typography.labelLarge, color = colors.primary)
+                Text(stringResource(Res.string.you), style = MaterialTheme.typography.labelLarge, color = colors.primary)
                 Spacer(Modifier.width(Space.s))
                 Box(Modifier.size(32.dp).clip(CircleShape).background(colors.secondaryContainer), contentAlignment = Alignment.Center) {
                     Icon(Icons.Outlined.Add, null, Modifier.size(18.dp), tint = colors.onSecondaryContainer)
@@ -309,12 +307,12 @@ private fun FeaturingSheet(people: List<Contributor>, open: (String) -> Unit, on
         Column(
             Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Space.m).padding(bottom = Space.l).navigationBarsPadding(),
         ) {
-            Text("Featuring", style = MaterialTheme.typography.headlineSmallEmphasized, modifier = Modifier.padding(start = Space.s))
+            Text(stringResource(Res.string.featuring), style = MaterialTheme.typography.headlineSmallEmphasized, modifier = Modifier.padding(start = Space.s))
             Text(
                 when (people.size) {
-                    0 -> "No one else yet. Fixes, translations and new headphones are welcome."
-                    1 -> "1 person helped build Hush."
-                    else -> "${people.size} people helped build Hush."
+                    0 -> stringResource(Res.string.no_one_else_yet_fixes_translations)
+                    1 -> stringResource(Res.string.s_1_person_helped_build_hush)
+                    else -> stringResource(Res.string.people_helped_build_hush, people.size)
                 },
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(start = Space.s, top = Space.xs, bottom = Space.m),
@@ -336,9 +334,9 @@ private fun FeaturingSheet(people: List<Contributor>, open: (String) -> Unit, on
                     shapes = segShapes(index = count - 1, count = count),
                     colors = colors,
                     leadingContent = { LeadIcon(Icons.Outlined.Add) },
-                    supportingContent = { Text("How to contribute, on GitHub") },
+                    supportingContent = { Text(stringResource(Res.string.how_to_contribute_on_github)) },
                     trailingContent = { Icon(Icons.AutoMirrored.Outlined.OpenInNew, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
-                    content = { Text("Join them") },
+                    content = { Text(stringResource(Res.string.join_them)) },
                 )
             }
         }
@@ -354,7 +352,7 @@ private fun AuthorCard(shape: Shape, onClick: () -> Unit) {
             runCatching {
                 val f = File(context.cacheDir, "avatar_${HushLinks.AUTHOR}.png")
                 if (f.length() == 0L) {
-                    val c = URL("${HushLinks.PROFILE}.png?size=192").openConnection() as HttpURLConnection
+                    val c = com.occaecat.hush.net.Online.open("${HushLinks.PROFILE}.png?size=192")
                     c.connectTimeout = 8_000; c.readTimeout = 10_000
                     try { if (c.responseCode == 200) c.inputStream.use { i -> f.outputStream().use { i.copyTo(it) } } } finally { c.disconnect() }
                 }
@@ -366,7 +364,7 @@ private fun AuthorCard(shape: Shape, onClick: () -> Unit) {
         color = MaterialTheme.colorScheme.surfaceContainerHigh) {
         Row(Modifier.padding(Space.m), verticalAlignment = Alignment.CenterVertically) {
             val a = avatar
-            if (a != null) Image(a, "Avatar", Modifier.size(56.dp).clip(CircleShape), contentScale = ContentScale.Crop)
+            if (a != null) Image(a, stringResource(Res.string.avatar), Modifier.size(56.dp).clip(CircleShape), contentScale = ContentScale.Crop)
             else Box(Modifier.size(56.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
                 Icon(Icons.Outlined.Person, null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
             }

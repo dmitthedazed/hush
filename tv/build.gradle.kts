@@ -4,7 +4,8 @@ plugins {
 }
 
 // Android TV / Google TV build: Compose for TV (tv-material), talking to the headset directly over the TV's
-// Bluetooth, like the phone app does.
+// Bluetooth, like the phone app does. It runs every brand in Brands (:devices:all) and draws what their controllers
+// can do; it never names a brand.
 android {
     namespace = "com.occaecat.hush.tv"
     compileSdk = 36
@@ -24,10 +25,16 @@ android {
     buildFeatures {
         compose = true
     }
+    testOptions.unitTests.isReturnDefaultValues = true
+    lint {
+        // The brand modules carry phone-only classes that post notifications (Sony's foreground service). They are not
+        // declared in this app's manifest and never start here (Shell.TV), so the TV asks for no notification permission.
+        disable += "NotificationPermission"
+    }
 }
 
 dependencies {
-    implementation(project(":devices:sony-core"))
+    implementation(project(":devices:all"))
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.core.ktx)
@@ -37,4 +44,5 @@ dependencies {
     implementation(libs.tv.material)
     implementation(libs.androidx.compose.ui.tooling.preview)
     debugImplementation(libs.androidx.compose.ui.tooling)
+    testImplementation(libs.junit)
 }

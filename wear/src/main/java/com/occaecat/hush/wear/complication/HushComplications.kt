@@ -25,6 +25,7 @@ import com.occaecat.hush.wear.R
 import com.occaecat.hush.wear.hub.ActionReceiver
 import com.occaecat.hush.wear.hub.HushHub
 import com.occaecat.hush.wear.hub.WearLabels
+import com.occaecat.hush.wear.hub.resolve
 import com.occaecat.hush.wear.ui.MainActivity
 
 private fun text(s: String) = PlainComplicationText.Builder(s).build()
@@ -48,12 +49,12 @@ class BatteryComplicationService : SuspendingComplicationDataSourceService() {
         build(request.complicationType, current(this))
 
     override fun getPreviewData(type: ComplicationType): ComplicationData? =
-        build(type, Snapshot(phase = Phase.CONNECTED, name = "WH-1000XM4", battery = 80, mode = NoiseMode.NOISE_CANCELLING))
+        build(type, Snapshot(phase = Phase.CONNECTED, battery = 80, mode = NoiseMode.NOISE_CANCELLING))
 
     private fun build(type: ComplicationType, s: Snapshot): ComplicationData? {
-        val level = s.battery.takeIf { s.connected }
-        val label = level?.let { "$it%" } ?: "--"
-        val description = text(level?.let { "Headphones battery $it percent" } ?: "Headphones not connected")
+        val level = WearLabels.shownBattery(s)
+        val label = level?.let { getString(R.string.battery_percent, it) } ?: getString(R.string.no_battery)
+        val description = text(level?.let { getString(R.string.headphones_battery_percent, it) } ?: getString(R.string.headphones_not_connected))
         val icon = mono(this, if (level != null) R.drawable.ic_xm4 else R.drawable.ic_w_disconnected)
         val tap = openApp(this)
         return when (type) {
@@ -70,9 +71,9 @@ class BatteryComplicationService : SuspendingComplicationDataSourceService() {
                     .build()
             ComplicationType.LONG_TEXT ->
                 LongTextComplicationData.Builder(
-                    text(if (level != null) "$label · ${WearLabels.mode(s.mode)}" else "Not connected"), description,
+                    text(if (level != null) getString(R.string.joined, label, WearLabels.mode(s.mode).resolve(resources)) else getString(R.string.not_connected)), description,
                 )
-                    .setTitle(text(WearLabels.name(s)))
+                    .setTitle(text(WearLabels.name(s).resolve(resources)))
                     .setMonochromaticImage(icon)
                     .setTapAction(tap)
                     .build()
@@ -95,12 +96,14 @@ class NoiseComplicationService : SuspendingComplicationDataSourceService() {
     private fun build(type: ComplicationType, s: Snapshot): ComplicationData? {
         val mode = s.mode.takeIf { s.connected }
         val res = WearLabels.modeIcon(mode)
-        val description = text(if (mode != null) WearLabels.mode(mode) + ", tap to switch" else "Headphones not connected")
+        val description = text(
+            if (mode != null) getString(R.string.tap_to_switch, WearLabels.mode(mode).resolve(resources)) else getString(R.string.headphones_not_connected)
+        )
         // Disconnected: the tap opens Hush instead of cycling into nothing.
         val tap = if (mode != null) ActionReceiver.pending(this, ActionReceiver.ACTION_CYCLE) else openApp(this)
         return when (type) {
             ComplicationType.SHORT_TEXT ->
-                ShortTextComplicationData.Builder(text(WearLabels.modeShort(mode)), description)
+                ShortTextComplicationData.Builder(text(WearLabels.modeShort(mode).resolve(resources)), description)
                     .setMonochromaticImage(mono(this, res))
                     .setTapAction(tap)
                     .build()

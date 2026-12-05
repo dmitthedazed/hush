@@ -2,6 +2,8 @@
 
 package com.occaecat.hush.ui
 
+import androidx.compose.ui.res.stringResource
+import com.occaecat.hush.sony.R as Res
 import android.content.Context
 import android.media.AudioManager
 import androidx.compose.animation.AnimatedContent
@@ -224,8 +226,8 @@ fun FindYourEqDialog(vm: HeadphonesController, onDone: (saved: Boolean) -> Unit)
         Surface(Modifier.fillMaxSize().predictiveBack(exits = !stepBack, onBack = ::back), color = MaterialTheme.colorScheme.surface) {
             Column(Modifier.fillMaxSize()) {
                 TopAppBar(
-                    title = { Text("Find Your Equalizer") },
-                    navigationIcon = { IconButton(onClick = ::cancel) { Icon(Icons.Filled.Close, "Close") } },
+                    title = { Text(stringResource(Res.string.find_your_equalizer)) },
+                    navigationIcon = { IconButton(onClick = ::cancel) { Icon(Icons.Filled.Close, stringResource(Res.string.close)) } },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
                 )
                 val progress by animateFloatAsState(
@@ -259,12 +261,12 @@ fun FindYourEqDialog(vm: HeadphonesController, onDone: (saved: Boolean) -> Unit)
                                 LoadingIndicator(Modifier.size(64.dp))
                             }
                             FyeStage.ROUND_1 -> Round(
-                                "Let's feel the difference in sound. Select the sound that suits your preference.",
+                                stringResource(Res.string.let_s_feel_the_difference_in),
                                 Fye.firstRound, first,
                             ) { p -> first = p; audition(Fye.firstRound.getValue(p)) }
                             FyeStage.ROUND_2 -> {
                                 val options = Fye.secondRound(first ?: Fye.Pick.ORG)
-                                Round("Now, let's find a balance closer to your taste.", options, second) { p ->
+                                Round(stringResource(Res.string.now_let_s_find_a_balance), options, second) { p ->
                                     second = p; audition(options.getValue(p))
                                 }
                             }
@@ -281,7 +283,7 @@ fun FindYourEqDialog(vm: HeadphonesController, onDone: (saved: Boolean) -> Unit)
                     horizontalArrangement = Arrangement.spacedBy(Space.s),
                 ) {
                     when (stage) {
-                        FyeStage.INTRO -> Button(onClick = ::start, modifier = Modifier.weight(1f).height(56.dp)) { Text("Start") }
+                        FyeStage.INTRO -> Button(onClick = ::start, modifier = Modifier.weight(1f).height(56.dp)) { Text(stringResource(Res.string.start)) }
                         FyeStage.PREPARING -> {}
                         FyeStage.ROUND_1 -> Button(
                             onClick = {
@@ -290,11 +292,11 @@ fun FindYourEqDialog(vm: HeadphonesController, onDone: (saved: Boolean) -> Unit)
                                 stage = FyeStage.ROUND_2
                             },
                             modifier = Modifier.weight(1f).height(56.dp),
-                        ) { Text("Next") }
+                        ) { Text(stringResource(Res.string.next)) }
                         FyeStage.ROUND_2 -> Button(
                             onClick = { after = true; stage = FyeStage.RESULT },
                             modifier = Modifier.weight(1f).height(56.dp),
-                        ) { Text("Next") }
+                        ) { Text(stringResource(Res.string.next)) }
                         FyeStage.RESULT -> {
                             OutlinedButton(
                                 onClick = {
@@ -303,7 +305,7 @@ fun FindYourEqDialog(vm: HeadphonesController, onDone: (saved: Boolean) -> Unit)
                                     stage = FyeStage.ROUND_1
                                 },
                                 modifier = Modifier.weight(1f).height(56.dp),
-                            ) { Text("Retry") }
+                            ) { Text(stringResource(Res.string.retry)) }
                             Button(
                                 onClick = {
                                     tuned?.let {
@@ -316,7 +318,7 @@ fun FindYourEqDialog(vm: HeadphonesController, onDone: (saved: Boolean) -> Unit)
                                     onDone(true)
                                 },
                                 modifier = Modifier.weight(1f).height(56.dp),
-                            ) { Text("Save") }
+                            ) { Text(stringResource(Res.string.save)) }
                         }
                     }
                 }
@@ -330,18 +332,16 @@ private fun Intro() {
     Spacer(Modifier.height(Space.xl))
     ShapeBadge(Icons.Outlined.MusicNote, size = 96.dp)
     Spacer(Modifier.height(Space.l))
-    Text("Find your favorite sound balance.", style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
+    Text(stringResource(Res.string.find_your_favorite_sound_balance), style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
     Spacer(Modifier.height(Space.m))
     Text(
-        "Play music and press Start. In two rounds you pick the sound you like best while it plays; " +
-            "the headphones switch to each option as you tap it.",
+        stringResource(Res.string.play_music_and_press_start_in),
         style = MaterialTheme.typography.bodyLarge,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         textAlign = TextAlign.Center,
     )
     Spacer(Modifier.height(Space.m))
-    Text(
-        "The completed sound balance will be saved to Custom 2 of the equalizer.",
+    Text(stringResource(Res.string.the_completed_sound_balance_will_be),
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.primary,
         textAlign = TextAlign.Center,
@@ -356,7 +356,7 @@ private fun Round(title: String, options: Map<Fye.Pick, Fye.Candidate>, selected
     Text(title, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center, modifier = Modifier.widthIn(max = 480.dp))
     Spacer(Modifier.height(Space.l))
     Column(Modifier.widthIn(max = 480.dp), verticalArrangement = Arrangement.spacedBy(Space.s)) {
-        CandidateTile("Current", "As it sounds now", base, selected == Fye.Pick.ORG, Modifier.fillMaxWidth()) { onPick(Fye.Pick.ORG) }
+        CandidateTile(stringResource(Res.string.current), stringResource(Res.string.as_it_sounds_now), base, selected == Fye.Pick.ORG, Modifier.fillMaxWidth()) { onPick(Fye.Pick.ORG) }
         listOf(listOf(Fye.Pick.A, Fye.Pick.B), listOf(Fye.Pick.D, Fye.Pick.C)).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
                 row.forEach { p ->
@@ -428,8 +428,7 @@ private fun BandBars(levels: List<Int>, modifier: Modifier) {
 @Composable
 private fun Result(tuned: Fye.Candidate?, original: EqState?, after: Boolean, onSelect: (Boolean) -> Unit) {
     Spacer(Modifier.height(Space.m))
-    Text(
-        "You have found a sound balance that suits your preference.",
+    Text(stringResource(Res.string.you_have_found_a_sound_balance),
         style = MaterialTheme.typography.titleLarge,
         textAlign = TextAlign.Center,
         modifier = Modifier.widthIn(max = 480.dp),
@@ -439,7 +438,7 @@ private fun Result(tuned: Fye.Candidate?, original: EqState?, after: Boolean, on
         Modifier.widthIn(max = 480.dp).fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
     ) {
-        listOf(false to "Before", true to "After").forEachIndexed { i, (value, label) ->
+        listOf(false to stringResource(Res.string.before), true to stringResource(Res.string.after)).forEachIndexed { i, (value, label) ->
             ToggleButton(
                 checked = after == value,
                 onCheckedChange = { onSelect(value) },
@@ -466,7 +465,7 @@ private fun Result(tuned: Fye.Candidate?, original: EqState?, after: Boolean, on
                             color = if (db == 0) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
                         )
                         Text(
-                            if (i == 0) "Bass" else Labels.sixBands[i],
+                            if (i == 0) stringResource(Res.string.bass) else Labels.sixBands[i],
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -477,7 +476,7 @@ private fun Result(tuned: Fye.Candidate?, original: EqState?, after: Boolean, on
     }
     Spacer(Modifier.height(Space.m))
     Text(
-        if (after) "Save keeps this balance in Custom 2 and switches to it." else "Playing your previous equalizer setting.",
+        if (after) stringResource(Res.string.save_keeps_this_balance_in_custom) else stringResource(Res.string.playing_your_previous_equalizer_setting),
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         textAlign = TextAlign.Center,
@@ -507,8 +506,7 @@ private fun MusicHint(context: Context, modifier: Modifier) {
         ) {
             Icon(Icons.Outlined.Info, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
             Spacer(Modifier.size(Space.s))
-            Text(
-                "Music is not being played back.",
+            Text(stringResource(Res.string.music_is_not_being_played_back),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSecondaryContainer,
             )

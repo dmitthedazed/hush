@@ -2,6 +2,8 @@
 
 package com.occaecat.hush.ui
 
+import androidx.compose.ui.res.stringResource
+import com.occaecat.hush.R as Res
 import android.Manifest
 import android.bluetooth.BluetoothAdapter
 import android.content.Intent
@@ -105,6 +107,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -116,7 +120,6 @@ import com.occaecat.hush.devices.DeviceRegistry
 import com.occaecat.hush.devices.Model
 import com.occaecat.hush.devices.Transport
 import com.occaecat.hush.devices.demoCandidate
-import com.occaecat.hush.devices.found
 import kotlinx.coroutines.launch
 
 /**
@@ -129,13 +132,13 @@ import kotlinx.coroutines.launch
 @Composable
 fun AddDeviceScreen(onClose: () -> Unit, onAdd: (Candidate) -> Unit, onBrand: (String) -> Unit) {
     val state = rememberAddDeviceState(onAdd)
-    FullScreenPage("Add a device", onClose = onClose) { StartPage(state, onBrand) }
+    FullScreenPage(stringResource(Res.string.add_a_device), onClose = onClose) { StartPage(state, onBrand) }
 }
 
 @Composable
 fun AddBrandScreen(brand: String, onClose: () -> Unit, onModel: (String) -> Unit) {
     val module = DeviceModules.module(brand)
-    LazyPage(module.brand, onClose) { brandItems(module, onModel) }
+    FullScreenLazyPage(module.brand, onClose) { brandItems(module, onModel) }
 }
 
 @Composable
@@ -151,23 +154,50 @@ fun AddModelScreen(brand: String, modelId: String, onClose: () -> Unit, onAdd: (
 @Composable
 fun WelcomeScreen(onAdd: (Candidate) -> Unit, onBrand: (String) -> Unit) {
     val state = rememberAddDeviceState(onAdd)
-    Box(
-        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)
-            .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)),
-        contentAlignment = Alignment.TopCenter,
-    ) {
-        Column(
-            Modifier.widthIn(max = 720.dp).fillMaxSize().verticalScroll(rememberScrollState())
-                .windowInsetsPadding(WindowInsets.statusBars).windowInsetsPadding(WindowInsets.navigationBars)
-                .padding(horizontal = Space.m),
+    // A Surface, not a bare background: it sets the content colour, without which the title drew black on dark.
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+        Box(
+            Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)),
+            contentAlignment = Alignment.TopCenter,
         ) {
-            ShapeBadge(Icons.Outlined.Headphones, size = 72.dp, modifier = Modifier.padding(top = Space.xl, start = Space.s))
-            Text(
-                "Welcome to Hush", style = MaterialTheme.typography.displaySmallEmphasized,
-                modifier = Modifier.padding(start = Space.s, top = Space.l, bottom = Space.xs),
-            )
-            StartPage(state, onBrand)
+            Column(
+                Modifier.widthIn(max = 720.dp).fillMaxSize().verticalScroll(rememberScrollState())
+                    .windowInsetsPadding(WindowInsets.statusBars).windowInsetsPadding(WindowInsets.navigationBars)
+                    .padding(horizontal = Space.m),
+            ) {
+                WelcomeHero(Modifier.padding(top = Space.xl + Space.s, start = Space.m))
+                Text(
+                    stringResource(Res.string.welcome_to_hush), style = MaterialTheme.typography.displayMediumEmphasized,
+                    modifier = Modifier.padding(start = Space.s, top = Space.l, bottom = Space.xs).semantics { heading() },
+                )
+                StartPage(state, onBrand)
+                Spacer(Modifier.height(Space.l))
+            }
         }
+    }
+}
+
+/**
+ * The first thing the app shows: Hush's own icon (the launcher's silhouette) in a container that turns from one
+ * Material shape into the next on the overshooting spring. Reduced motion keeps the first shape.
+ */
+@Composable
+private fun WelcomeHero(modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    val shapes = remember {
+        listOf(MaterialShapes.Cookie9Sided, MaterialShapes.Clover4Leaf, MaterialShapes.SoftBurst, MaterialShapes.Cookie6Sided, MaterialShapes.Flower)
+    }
+    var at by remember { mutableStateOf(0) }
+    if (!com.occaecat.hush.ui.theme.LocalReduceMotion.current) LaunchedEffect(Unit) {
+        while (true) { kotlinx.coroutines.delay(2_600); at = (at + 1) % shapes.size }
+    }
+    Box(modifier.size(136.dp).morphingBlob(shapes[at], colors.primaryContainer, breathe = false), contentAlignment = Alignment.Center) {
+        Image(
+            androidx.compose.ui.res.painterResource(com.occaecat.hush.R.drawable.ic_launcher_foreground), null,
+            // An adaptive icon's foreground is drawn half as large again as its mask: the silhouette sits in the middle.
+            modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = 1.5f; scaleY = 1.5f },
+            colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(colors.onPrimaryContainer),
+        )
     }
 }
 
@@ -194,34 +224,38 @@ private fun ColumnScope.StartPage(state: AddDeviceState, onBrand: (String) -> Un
     Spacer(Modifier.height(Space.m))
     StatusCard(state, emptyHint = found.isEmpty() && state.nearby.isEmpty() && registered.isEmpty())
 
-    Section("Ready to add", visible = found.isNotEmpty()) {
+    Section(stringResource(Res.string.ready_to_add), visible = found.isNotEmpty()) {
         found.forEachIndexed { i, c ->
             key(c.key) { CandidateRow(state, i, found.size, c) }
         }
     }
-    Section("Nearby", visible = state.nearby.isNotEmpty()) {
+    Section(stringResource(Res.string.nearby), visible = state.nearby.isNotEmpty()) {
         state.nearby.forEachIndexed { i, d ->
             key(d.address) { NearbyRow(state, i, state.nearby.size, d) }
         }
     }
     UnsupportedSection(others)
 
-    SectionHeader("Add by brand")
+    SectionHeader(stringResource(Res.string.add_by_brand))
     SegmentedGroup {
         val brands = remember { DeviceModules.all.filter { it.models.isNotEmpty() } }
         brands.forEachIndexed { i, m ->
-            val summary = remember(m) { brandSummary(m) }
+            val summary = brandSummary(m)
             ValueRow(i, brands.size, Icons.Outlined.Headphones, m.brand, summary) { onBrand(m.id) }
         }
     }
-    Spacer(Modifier.height(Space.l))
 }
 
+@Composable
 private fun brandSummary(m: DeviceModule): String =
     if (m.models.size <= 3) m.models.joinToString(", ") { it.name }
-    else m.models.groupBy { it.transport }.entries.joinToString(" · ") { (t, l) ->
-        "${l.size} " + when (t) { Transport.BLUETOOTH -> "Bluetooth"; Transport.USB -> "USB"; Transport.WIRED -> "wired" }
-    }
+    else m.models.groupBy { it.transport }.entries.map { (t, l) ->
+        stringResource(when (t) {
+            Transport.BLUETOOTH -> Res.string.add_count_bluetooth
+            Transport.USB -> Res.string.add_count_usb
+            Transport.WIRED -> Res.string.add_count_wired
+        }, l.size)
+    }.joinToString(" · ")
 
 /** A titled group that grows in and out with the springs, instead of popping. */
 @Composable
@@ -299,28 +333,28 @@ private fun StatusCard(state: AddDeviceState, emptyHint: Boolean) {
                 Status.NONE -> Spacer(Modifier.fillMaxWidth().height(1.dp))
                 Status.PERMISSION -> StatusBody(
                     icon = Icons.Outlined.Bluetooth,
-                    title = "Let Hush see your headphones",
-                    text = "Allow Nearby devices so Hush can list the headphones paired with this phone and find new ones.",
+                    title = stringResource(Res.string.let_hush_see_your_headphones),
+                    text = stringResource(Res.string.allow_nearby_devices_so_hush_can),
                 ) {
                     Button(onClick = {
                         if (state.askedPermission) openAppSettings(context)
                         else permissions.launch(arrayOf(Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_SCAN))
-                    }) { Text(if (state.askedPermission) "Open settings" else "Allow") }
+                    }) { Text(if (state.askedPermission) stringResource(Res.string.open_settings) else stringResource(Res.string.allow)) }
                 }
                 Status.OFF -> StatusBody(
                     icon = Icons.Outlined.BluetoothDisabled,
-                    title = "Bluetooth is off",
-                    text = "Turn it on to see your headphones. Wired and USB devices work without it.",
+                    title = stringResource(Res.string.bluetooth_is_off),
+                    text = stringResource(Res.string.turn_it_on_to_see_your),
                 ) {
                     Button(onClick = {
                         runCatching { enable.launch(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE)) }
                             .onFailure { openBluetoothSettings(context) }
-                    }) { Text("Turn on") }
+                    }) { Text(stringResource(Res.string.turn_on)) }
                 }
                 Status.MISSING -> StatusBody(
                     icon = Icons.Outlined.Usb,
-                    title = "No Bluetooth here",
-                    text = "This device has no Bluetooth. Wired and USB devices still work.",
+                    title = stringResource(Res.string.no_bluetooth_here),
+                    text = stringResource(Res.string.this_device_has_no_bluetooth_wired),
                 )
                 Status.SCANNING -> Row(
                     Modifier.fillMaxWidth().padding(Space.m),
@@ -328,24 +362,23 @@ private fun StatusCard(state: AddDeviceState, emptyHint: Boolean) {
                 ) {
                     LoadingIndicator(Modifier.size(48.dp))
                     Column(Modifier.weight(1f).padding(horizontal = Space.m)) {
-                        Text("Looking for headphones", style = MaterialTheme.typography.titleMediumEmphasized)
-                        Text(
-                            "Put them in pairing mode: on most, hold the power button until the light flashes blue.",
+                        Text(stringResource(Res.string.looking_for_headphones), style = MaterialTheme.typography.titleMediumEmphasized)
+                        Text(stringResource(Res.string.put_them_in_pairing_mode_on),
                             style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant,
                         )
                     }
-                    TextButton(onClick = state::stopScan) { Text("Stop") }
+                    TextButton(onClick = state::stopScan) { Text(stringResource(Res.string.stop)) }
                 }
                 Status.IDLE -> StatusBody(
                     icon = Icons.Outlined.BluetoothSearching,
-                    title = if (emptyHint) "No headphones yet" else "Pair new headphones",
-                    text = if (emptyHint) "Put your headphones in pairing mode and look for them, or plug in wired ones."
-                        else "Headphones in pairing mode show up under Nearby.",
+                    title = if (emptyHint) stringResource(Res.string.no_headphones_yet) else stringResource(Res.string.pair_new_headphones),
+                    text = if (emptyHint) stringResource(Res.string.put_your_headphones_in_pairing_mode)
+                        else stringResource(Res.string.headphones_in_pairing_mode_show_up),
                 ) {
                     FilledTonalButton(onClick = {
                         if (state.canScan) state.scan() else permissions.launch(arrayOf(Manifest.permission.BLUETOOTH_SCAN))
-                    }) { Text("Look for headphones") }
-                    TextButton(onClick = { openBluetoothSettings(context) }) { Text("Settings") }
+                    }) { Text(stringResource(Res.string.look_for_headphones)) }
+                    TextButton(onClick = { openBluetoothSettings(context) }) { Text(stringResource(Res.string.settings)) }
                 }
             }
         }
@@ -384,12 +417,12 @@ private fun CandidateRow(state: AddDeviceState, index: Int, count: Int, c: Candi
         index, count, c.name,
         eyebrow = listOfNotNull(module.brand, model?.name?.takeIf { !c.name.contains(it, ignoreCase = true) }).joinToString(" · "),
         model = model,
-        where = c.transport.icon to if (c.transport == Transport.BLUETOOTH) "Paired" else "Plugged in",
-        support = model?.note?.let(::supportPill),
+        where = c.transport.icon to if (c.transport == Transport.BLUETOOTH) stringResource(Res.string.paired) else stringResource(Res.string.plugged_in),
+        support = model?.note?.let { supportPill(it) },
         step = state.step?.takeIf { it.id == c.key },
         enabled = !added && !(state.busy && state.step?.id != c.key),
-        action = if (added) null else "Add",
-        doneLabel = if (added) "Added" else null,
+        action = if (added) null else stringResource(Res.string.add),
+        doneLabel = if (added) stringResource(Res.string.added) else null,
         onAction = { state.add(c) },
         onAnyway = { state.addAnyway(c) },
         onDismiss = state::dismissStep,
@@ -403,11 +436,11 @@ private fun NearbyRow(state: AddDeviceState, index: Int, count: Int, d: SeenDevi
         index, count, d.name,
         eyebrow = d.moduleId?.let { DeviceModules.module(it).brand }.orEmpty(),
         model = d.model,
-        where = Icons.Outlined.BluetoothSearching to "In pairing mode",
-        support = if (d.supported) d.model?.note?.let(::supportPill) else "Not supported" to false,
+        where = Icons.Outlined.BluetoothSearching to stringResource(Res.string.in_pairing_mode),
+        support = if (d.supported) d.model?.note?.let { supportPill(it) } else stringResource(Res.string.not_supported) to false,
         step = state.step?.takeIf { it.id == d.address },
         enabled = d.supported && !(state.busy && state.step?.id != d.address),
-        action = if (d.supported) "Add" else null,
+        action = if (d.supported) stringResource(Res.string.add) else null,
         onAction = { state.pair(d) },
         onAnyway = null,
         onDismiss = state::dismissStep,
@@ -485,7 +518,7 @@ private fun DeviceCard(
                         AddStep.Phase.CONNECTED -> Box(
                             Modifier.size(48.dp).clip(MaterialShapes.Cookie9Sided.toShape()).background(colors.primary),
                             contentAlignment = Alignment.Center,
-                        ) { Icon(Icons.Filled.Check, "Connected", tint = colors.onPrimary) }
+                        ) { Icon(Icons.Filled.Check, stringResource(Res.string.hosts_connected), tint = colors.onPrimary) }
                         AddStep.Phase.FAILED -> Spacer(Modifier.size(0.dp))
                         null -> when {
                             doneLabel != null -> Pill(Icons.Filled.Check, doneLabel)
@@ -500,18 +533,18 @@ private fun DeviceCard(
                 val failed = phase == AddStep.Phase.FAILED
                 Text(
                     when (phase) {
-                        AddStep.Phase.PAIRING -> "Pairing… confirm on the phone or the headphones if asked."
-                        AddStep.Phase.CONNECTING -> "Connecting…"
-                        else -> step.message ?: "Something went wrong."
+                        AddStep.Phase.PAIRING -> stringResource(Res.string.pairing_confirm_on_the_phone_or)
+                        AddStep.Phase.CONNECTING -> stringResource(Res.string.connecting)
+                        else -> step.message ?: stringResource(Res.string.something_went_wrong)
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = if (failed) colors.error else colors.onSurfaceVariant,
                     modifier = Modifier.padding(top = Space.m),
                 )
                 if (failed) Row(Modifier.padding(top = Space.s), horizontalArrangement = Arrangement.spacedBy(Space.s)) {
-                    Button(onClick = onAction) { Text("Try again") }
-                    if (onAnyway != null) OutlinedButton(onClick = onAnyway) { Text("Add anyway") }
-                    else TextButton(onClick = onDismiss) { Text("Dismiss") }
+                    Button(onClick = onAction) { Text(stringResource(Res.string.try_again)) }
+                    if (onAnyway != null) OutlinedButton(onClick = onAnyway) { Text(stringResource(Res.string.add_anyway)) }
+                    else TextButton(onClick = onDismiss) { Text(stringResource(Res.string.dismiss)) }
                 }
             }
         }
@@ -519,9 +552,10 @@ private fun DeviceCard(
 }
 
 /** A model's support note as a pill: short, and tinted only when Hush fully knows it. */
+@Composable
 private fun supportPill(note: String): Pair<String, Boolean> = when {
-    note.startsWith("Fully", ignoreCase = true) -> "Supported" to true
-    note.startsWith("Not tested", ignoreCase = true) -> "Untested" to false
+    note.startsWith("Fully", ignoreCase = true) -> stringResource(Res.string.add_supported) to true
+    note.startsWith("Not tested", ignoreCase = true) -> stringResource(Res.string.add_untested) to false
     else -> note to false
 }
 
@@ -556,9 +590,9 @@ private fun ColumnScope.UnsupportedSection(others: List<SeenDevice>) {
     var open by rememberSaveable { mutableStateOf(false) }
     val shown = if (open || others.size <= 2) others else emptyList()
     Row(verticalAlignment = Alignment.CenterVertically) {
-        SectionHeader("Paired, not supported yet", Modifier.weight(1f))
+        SectionHeader(stringResource(Res.string.paired_not_supported_yet), Modifier.weight(1f))
         if (others.size > 2) TextButton(onClick = { open = !open }, modifier = Modifier.padding(top = Space.m)) {
-            Text(if (open) "Hide" else "Show ${others.size}")
+            Text(if (open) stringResource(Res.string.hide) else stringResource(Res.string.show, others.size))
             Spacer(Modifier.width(Space.xs))
             Icon(if (open) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null, Modifier.size(18.dp))
         }
@@ -568,7 +602,7 @@ private fun ColumnScope.UnsupportedSection(others: List<SeenDevice>) {
             key(d.address) {
                 DeviceCard(
                     i, shown.size, d.name, eyebrow = "", model = null,
-                    where = Icons.Outlined.Bluetooth to "Paired", support = "Not supported" to false,
+                    where = Icons.Outlined.Bluetooth to stringResource(Res.string.paired), support = stringResource(Res.string.not_supported) to false,
                     step = null, enabled = false, action = null, onAction = {}, onAnyway = null, onDismiss = {},
                 )
             }
@@ -592,7 +626,6 @@ private fun LazyListScope.brandItems(module: DeviceModule, onModel: (String) -> 
             if (i < models.lastIndex) Spacer(Modifier.height(ListItemDefaults.SegmentedGap))
         }
     }
-    item(key = "end", contentType = "space") { Spacer(Modifier.height(Space.l)) }
 }
 
 @Composable
@@ -603,34 +636,6 @@ private fun ModelRow(index: Int, count: Int, m: Model, onModel: (String) -> Unit
         leading = {
             ModelThumb(m, size = 48.dp, modifier = Modifier.sharedThing("model:${m.id}"), morph = rememberDiscMorph(onPage = false))
         }) { onModel(m.id) }
-}
-
-/** [FullScreenPage]'s frame (back arrow, pinned app bar, readable width) around a lazy list, for long pages. */
-@Composable
-private fun LazyPage(title: String, onClose: () -> Unit, content: LazyListScope.() -> Unit) {
-    val scroll = TopAppBarDefaults.pinnedScrollBehavior()
-    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
-        Column(Modifier.fillMaxSize().nestedScroll(scroll.nestedScrollConnection)) {
-            TopAppBar(
-                title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                navigationIcon = { IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
-                scrollBehavior = scroll,
-            )
-            Box(
-                Modifier.weight(1f).fillMaxWidth()
-                    .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)),
-                contentAlignment = Alignment.TopCenter,
-            ) {
-                LazyColumn(
-                    Modifier.widthIn(max = 720.dp).fillMaxSize(),
-                    contentPadding = PaddingValues(start = Space.m, end = Space.m),
-                    content = content,
-                )
-            }
-            Spacer(Modifier.windowInsetsPadding(WindowInsets.navigationBars))
-        }
-    }
 }
 
 @Composable
@@ -652,11 +657,8 @@ private fun ColumnScope.ModelPage(state: AddDeviceState, module: DeviceModule, m
         StatusCard(state, emptyHint = false)
     }
     if (units.isNotEmpty() || !model.addWithoutFinding) {
-        SectionHeader(model.transport.found.replaceFirstChar { it.uppercase() })
-        if (units.isEmpty()) Text(
-            "None yet.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = Space.s),
-        )
+        SectionHeader(stringResource(if (model.transport == Transport.BLUETOOTH) Res.string.add_paired_with_phone else Res.string.plugged_in))
+        if (units.isEmpty()) Note(stringResource(Res.string.none_yet), lead = true)
         else SegmentedGroup {
             units.forEachIndexed { i, c -> key(c.key) { CandidateRow(state, i, units.size, c, added = c.key in keys) } }
         }
@@ -664,12 +666,12 @@ private fun ColumnScope.ModelPage(state: AddDeviceState, module: DeviceModule, m
     Spacer(Modifier.height(Space.m))
     Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
         if (model.transport == Transport.BLUETOOTH) OutlinedButton(onClick = { openBluetoothSettings(context) }) {
-            Icon(Icons.Outlined.BluetoothSearching, null, Modifier.size(18.dp)); Spacer(Modifier.width(Space.s)); Text("Bluetooth settings")
+            Icon(Icons.Outlined.BluetoothSearching, null, Modifier.size(18.dp)); Spacer(Modifier.width(Space.s)); Text(stringResource(Res.string.bluetooth_settings))
         }
         if (model.addWithoutFinding) {
             val c = Candidate(module.id, model.id, model.name, model.transport)
             val added = c.key in keys
-            Button(onClick = { state.add(c) }, enabled = !added) { Text(if (added) "Added" else "Add ${model.name}") }
+            Button(onClick = { state.add(c) }, enabled = !added) { Text(if (added) stringResource(Res.string.added) else stringResource(Res.string.add_2, model.name)) }
         }
     }
     if (module.hasDemo(model)) {
@@ -677,9 +679,8 @@ private fun ColumnScope.ModelPage(state: AddDeviceState, module: DeviceModule, m
         val demo = demoCandidate(module.id, model)
         val added = demo.key in keys
         Spacer(Modifier.height(Space.s))
-        TextButton(onClick = { state.add(demo) }, enabled = !added) { Text(if (added) "Demo added" else "Add as demo") }
+        TextButton(onClick = { state.add(demo) }, enabled = !added) { Text(if (added) stringResource(Res.string.demo_added) else stringResource(Res.string.add_as_demo)) }
     }
-    Spacer(Modifier.height(Space.l))
 }
 
 /**
@@ -779,18 +780,20 @@ fun FoundDevicePrompt(c: Candidate, onAdd: () -> Unit, onDismiss: () -> Unit) {
         ) {
             ModelThumb(module.models.firstOrNull { it.id == c.modelId }, size = 64.dp)
             Spacer(Modifier.height(Space.m))
-            Text("New device found", style = MaterialTheme.typography.headlineSmallEmphasized)
+            Text(stringResource(Res.string.new_device_found), style = MaterialTheme.typography.headlineSmallEmphasized)
             Spacer(Modifier.height(Space.xs))
             Text(
-                "${c.name} (${module.brand}) is ${c.transport.found}. " +
-                    "Add it to Hush?",
+                stringResource(
+                    if (c.transport == Transport.BLUETOOTH) Res.string.found_paired_add_it else Res.string.found_plugged_add_it,
+                    c.name, module.brand,
+                ),
                 style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(Space.l))
             Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
-                OutlinedButton(onClick = onDismiss) { Text("Not now") }
-                Button(onClick = onAdd) { Text("Add") }
+                OutlinedButton(onClick = onDismiss) { Text(stringResource(Res.string.not_now)) }
+                Button(onClick = onAdd) { Text(stringResource(Res.string.add)) }
             }
         }
     }

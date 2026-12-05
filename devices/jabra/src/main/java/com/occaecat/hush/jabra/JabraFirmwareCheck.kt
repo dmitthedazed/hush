@@ -1,5 +1,7 @@
 package com.occaecat.hush.jabra
 
+import androidx.compose.ui.res.stringResource
+import com.occaecat.hush.jabra.R as Res
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -80,22 +82,22 @@ internal class JabraFirmwareCheck(
             busy = running && checked == null,
             highlight = available,
             title = when {
-                current == null -> "Connect the earbuds to check"
-                available -> "Firmware ${checked!!.latest} is available"
-                failed != null -> "Couldn't check Jabra firmware"
-                running && checked == null -> "Checking with Jabra…"
-                checked != null -> "Firmware is up to date"
-                else -> "Firmware version $current"
+                current == null -> stringResource(Res.string.connect_the_earbuds_to_check)
+                available -> stringResource(Res.string.firmware_is_available, checked!!.latest)
+                failed != null -> stringResource(Res.string.couldn_t_check_jabra_firmware)
+                running && checked == null -> stringResource(Res.string.checking_with_jabra)
+                checked != null -> stringResource(Res.string.firmware_is_up_to_date)
+                else -> stringResource(Res.string.firmware_version, current)
             },
-            detail = listOfNotNull(current?.let { "Installed $it" }, checked?.latest?.let { "Latest $it" }).joinToString(" · ").ifEmpty { null },
+            detail = listOfNotNull(current?.let { stringResource(Res.string.installed, it) }, checked?.latest?.let { stringResource(Res.string.latest, it) }).joinToString(" · ").ifEmpty { null },
         ) {
             if (available) {
                 Spacer(Modifier.height(12.dp))
-                Text("Install this update using Jabra Sound+ and follow Jabra's instructions.")
+                Text(stringResource(Res.string.install_this_update_using_jabra_sound))
                 Spacer(Modifier.height(8.dp))
                 FilledTonalButton(onClick = { openInstructions(state.model) }, Modifier.fillMaxWidth()) {
                     Icon(Icons.Outlined.SystemUpdate, null)
-                    Text("Jabra update instructions")
+                    Text(stringResource(Res.string.jabra_update_instructions))
                 }
             }
         }
@@ -124,7 +126,7 @@ internal class JabraFirmwareCheck(
 
     private fun fetch(model: JabraModel): String {
         val endpoint = URI("https://www.jabra.com/firmwareinfo_%04X.xml".format(model.productId))
-        val connection = endpoint.toURL().openConnection() as HttpURLConnection
+        val connection = com.occaecat.hush.net.Online.open(endpoint.toURL())
         connection.connectTimeout = 15_000
         connection.readTimeout = 20_000
         connection.instanceFollowRedirects = false

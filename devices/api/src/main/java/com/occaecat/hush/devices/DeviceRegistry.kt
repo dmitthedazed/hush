@@ -80,18 +80,7 @@ object DeviceRegistry {
         fresh = !f.exists()
         if (f.exists()) runCatching {
             val o = JSONObject(f.readText())
-            val a = o.optJSONArray("devices") ?: JSONArray()
-            // One broken entry costs that device only, not the whole list.
-            _items.value = (0 until a.length()).mapNotNull { i ->
-                runCatching {
-                    val e = a.getJSONObject(i)
-                    Entry(
-                        e.getString("key"), e.getString("module"), e.getString("model"), e.getString("name"),
-                        runCatching { Transport.valueOf(e.getString("transport")) }.getOrDefault(Transport.BLUETOOTH),
-                        e.optString("address").takeIf { it.isNotEmpty() && it != "null" }, e.optLong("added"),
-                    )
-                }.onFailure { Log.w("Hush", "skipping a broken device entry", it) }.getOrNull()
-            }
+            _items.value = decodeEntries(o)
             val d = o.optJSONArray("dismissed") ?: JSONArray()
             _dismissed.value = (0 until d.length()).mapNotNull { d.optString(it).takeIf(String::isNotEmpty) }.toSet()
         }.onFailure {
@@ -130,12 +119,40 @@ object DeviceRegistry {
 
     private fun save() {
         val w = writer ?: return
-        val o = JSONObject()
-            .put("devices", JSONArray(_items.value.map { e ->
-                JSONObject().put("key", e.key).put("module", e.moduleId).put("model", e.modelId).put("name", e.name)
-                    .put("transport", e.transport.name).put("address", e.address ?: JSONObject.NULL).put("added", e.added)
-            }))
-            .put("dismissed", JSONArray(_dismissed.value.toList()))
-        w.write(o.toString())
+        w.write(exportJson().toString())
+    }
+
+    /** The list as it is kept on disk, for backups. */
+    fun exportJson(): JSONObject = JSONObject()
+        .put("devices", JSONArray(_items.value.map { e ->
+            JSONObject().put("key", e.key).put("module", e.moduleId).put("model", e.modelId).put("name", e.name)
+                .put("transport", e.transport.name).put("address", e.address ?: JSONObject.NULL).put("added", e.added)
+        }))
+        .put("dismissed", JSONArray(_dismissed.value.toList()))
+
+    /**
+     * Adds the devices of a backup that aren't registered yet; what is registered stays as it is. Returns how many
+     * were added. A restored Bluetooth device still has to be paired with this phone to connect.
+     */
+    fun importJson(o: JSONObject): Int {
+        val before = _items.value.size
+        _items.update { now -> now + decodeEntries(o).filter { e -> now.none { it.key == e.key } }.distinctBy { it.key } }
+        save()
+        return _items.value.size - before
+    }
+
+    private fun decodeEntries(o: JSONObject): List<Entry> {
+        val a = o.optJSONArray("devices") ?: JSONArray()
+        // One broken entry costs that device only, not the whole list.
+        return (0 until a.length()).mapNotNull { i ->
+            runCatching {
+                val e = a.getJSONObject(i)
+                Entry(
+                    e.getString("key"), e.getString("module"), e.getString("model"), e.getString("name"),
+                    runCatching { Transport.valueOf(e.getString("transport")) }.getOrDefault(Transport.BLUETOOTH),
+                    e.optString("address").takeIf { it.isNotEmpty() && it != "null" }, e.optLong("added"),
+                )
+            }.onFailure { Log.w("Hush", "skipping a broken device entry", it) }.getOrNull()
+        }
     }
 }

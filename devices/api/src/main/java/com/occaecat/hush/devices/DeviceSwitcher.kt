@@ -2,6 +2,8 @@
 
 package com.occaecat.hush.devices
 
+import androidx.compose.ui.res.stringResource
+import com.occaecat.hush.devices.R as Res
 import com.occaecat.hush.ui.segShapes
 import com.occaecat.hush.ui.segShapes
 import androidx.compose.foundation.layout.Column
@@ -43,7 +45,7 @@ import kotlinx.coroutines.launch
 fun DeviceSwitcher() {
     val host = LocalDeviceHost.current ?: return
     var open by rememberSaveable { mutableStateOf(false) }
-    IconButton(onClick = { open = true }) { Icon(Icons.Outlined.Devices, "Switch device") }
+    IconButton(onClick = { open = true }) { Icon(Icons.Outlined.Devices, stringResource(Res.string.switch_device)) }
     if (!open) return
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
@@ -53,10 +55,10 @@ fun DeviceSwitcher() {
     ModalBottomSheet(onDismissRequest = { open = false }, sheetState = sheet) {
         Column(Modifier.fillMaxWidth().padding(horizontal = Space.m).padding(bottom = Space.l)) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = Space.s, bottom = Space.m)) {
-                Text("Your devices", style = MaterialTheme.typography.titleLargeEmphasized, modifier = Modifier.weight(1f))
+                Text(stringResource(Res.string.your_devices), style = MaterialTheme.typography.headlineSmallEmphasized, modifier = Modifier.weight(1f))
                 FilledTonalButton(onClick = { close(host::add) }) {
                     Icon(Icons.Outlined.Add, null)
-                    Text("Add", Modifier.padding(start = Space.xs))
+                    Text(stringResource(Res.string.add), Modifier.padding(start = Space.xs))
                 }
             }
             SegmentedGroup {
@@ -70,11 +72,11 @@ fun DeviceSwitcher() {
                         leadingContent = { host.Thumb(d) },
                         supportingContent = {
                             Text(
-                                if (d.isDemo) "Demo" else if (d.active) "Connected" else "Not connected",
+                                if (d.isDemo) stringResource(Res.string.demo) else if (d.active) stringResource(Res.string.connected) else stringResource(Res.string.not_connected),
                                 color = if (d.active || d.isDemo) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         },
-                        trailingContent = if (picked) ({ Icon(Icons.Outlined.CheckCircle, "Shown", tint = MaterialTheme.colorScheme.primary) }) else null,
+                        trailingContent = if (picked) ({ Icon(Icons.Outlined.CheckCircle, stringResource(Res.string.shown), tint = MaterialTheme.colorScheme.primary) }) else null,
                         content = { Text(d.name) },
                     )
                 }

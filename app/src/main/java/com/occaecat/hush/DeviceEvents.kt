@@ -21,7 +21,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Short alerts for the current device, whatever its brand: connected, disconnected and low battery, as Android 16
- * live updates (ColorOS shows them as Fluid Cloud capsules) that remove themselves after a few seconds.
+ * live updates (some phones show them as a capsule by the clock) that remove themselves after a few seconds.
  *
  * Promotion needs the app's Live alerts switch (appop POST_PROMOTED_NOTIFICATIONS) and a channel above LOW.
  */
@@ -73,17 +73,10 @@ object DeviceEvents {
         if (!s.connected) return
         val battery = s.battery
         post(app, c, s.name, battery?.let { "Connected · $it%" } ?: "Connected", battery?.let { "$it%" } ?: "On", 5_000)
-        // ColorOS quick device connect card, shown by the Xposed module in com.heytap.accessory.
-        app.sendBroadcast(
-            Intent("com.occaecat.hush.action.SHOW_CONNECT_CARD")
-                .setPackage("com.heytap.accessory")
-                .addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
-                .putExtra("title", s.name)
-                .putExtra("status", battery?.let { "Battery $it%" } ?: "Connected"),
-        )
     }
 
     private fun post(context: Context, c: DeviceController, title: String, text: String, chip: String, durationMs: Long) {
+        if (!com.occaecat.hush.settings.AppSettings.values.value.eventAlerts) return
         val nm = context.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(
             NotificationChannel(CHANNEL, "Headphone events", NotificationManager.IMPORTANCE_DEFAULT).apply {

@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- The quick connect card is requested from com.heytap.accessory by a broadcast only this plugin can send. -->
+    <permission
+        android:name="com.occaecat.hush.plugin.coloros.permission.CONNECT_CARD"
+        android:protectionLevel="signature" />
+    <uses-permission android:name="com.occaecat.hush.plugin.coloros.permission.CONNECT_CARD" />
+
+    <queries>
+        <package android:name="com.occaecat.hush" />
+        <package android:name="com.heytap.mydevices" />
+        <package android:name="com.heytap.accessory" />
+    </queries>
+
+    <application
+        android:allowBackup="false"
+        android:label="@string/app_name"
+        android:description="@string/xposed_description"
+        android:hasCode="true">
+
+        <!-- The plugin: only Hush can bind it, and only after the user switched it on in Hush's settings. -->
+        <service
+            android:name=".ColorOsPlugin"
+            android:exported="true"
+            android:label="@string/plugin_label"
+            android:permission="com.occaecat.hush.permission.BIND_PLUGIN">
+            <intent-filter>
+                <action android:name="com.occaecat.hush.plugin.PLUGIN" />
+            </intent-filter>
+            <meta-data android:name="com.occaecat.hush.plugin.API" android:value="1" />
+            <meta-data
+                android:name="com.occaecat.hush.plugin.PERMISSIONS"
+                android:value="read_state,device_identity,set_noise,connection" />
+            <meta-data android:name="com.occaecat.hush.plugin.DESCRIPTION" android:value="@string/plugin_description" />
+        </service>
+
+        <!-- ColorOS My Devices card: discovered by the DEVICE_INFO action, configured by the meta-data. -->
+        <provider
+            android:name=".DeviceCardProvider"
+            android:authorities="com.occaecat.hush.plugin.coloros.devicecard"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="oplus.devicecards.action.DEVICE_INFO" />
+            </intent-filter>
+            <meta-data android:name="oplus.devicecards.provider" android:resource="@xml/device_card" />
+        </provider>
+    </application>
+</manifest>

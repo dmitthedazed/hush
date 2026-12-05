@@ -1,5 +1,7 @@
 package com.occaecat.hush.wired
 
+import androidx.compose.ui.res.stringResource
+import com.occaecat.hush.devices.R as Res
 import android.content.Context
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Spacer
@@ -168,7 +170,7 @@ class PhoneEqualizer(
         scope.item {
             val s by settings.collectAsState()
             if (s.correction != null) SegmentedGroup(ItemWidth.padding(top = Space.s)) {
-                SwitchRow(0, 1, Icons.Outlined.GraphicEq, "Apply AutoEq correction",
+                SwitchRow(0, 1, Icons.Outlined.GraphicEq, stringResource(Res.string.apply_autoeq_correction),
                     s.correction?.let { "${it.name} · ${it.detail}" }, s.correctionOn,
                     enabled = s.enabled, onCheckedChange = ::setCorrectionOn)
             }

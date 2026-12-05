@@ -100,7 +100,7 @@ object Labels {
         "TOUCH_PANEL_SETTING", "TOUCH_SENSOR_CONTROL_PANEL" -> "Swipe and tap the right earcup"
         "FACETAP_SETTING", "SELECTABLE_FACETAP_SETTING" -> "Also detect taps between your cheeks and ears"
         "TWS_ONE_SIDE_USE_NCASM_SETTING" -> "Keep the noise control when you wear only one earbud"
-        else -> if (raw.startsWith("ASSIGNABLE_KEY_SETTING")) "What the button does" else null
+        else -> null
     }
 
     /** A LIST_TYPE general setting's choice (GsElementResource). */

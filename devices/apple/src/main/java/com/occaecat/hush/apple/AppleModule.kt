@@ -25,6 +25,9 @@ object AppleModule : DeviceModule {
 
     override val notice = "Hush is not made, endorsed or supported by Apple. Apple and EarPods are trademarks of Apple Inc."
 
+    /** A phone accessory: the equalizer is the phone's own, and the USB port is the phone's. */
+    override val shells = setOf(com.occaecat.hush.devices.Shell.PHONE)
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private const val EARPODS = "earpods-usb-c"
     private val earPods = Device("$id:$EARPODS", id, "EarPods (USB-C)", Transport.USB, active = true, modelId = EARPODS)

@@ -2,8 +2,8 @@ plugins {
     alias(libs.plugins.android.library)
 }
 
-// Sony's engine, shared by the phone, watch and TV apps: the MDR transport (on :protocol:mdr), the session controller,
-// its mapping onto the watch link (:link) and the user-facing labels/demo state the phone and TV UIs both use.
+// Sony's engine without UI: the MDR transport (on :protocol:mdr), the session controller, and the labels and demo
+// states :devices:sony draws. The apps reach it through :devices:sony; :link is here for the shared Phase.
 android {
     namespace = "com.occaecat.hush.core"
     compileSdk = 36

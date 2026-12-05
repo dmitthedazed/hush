@@ -34,6 +34,8 @@ import com.occaecat.hush.devices.HeroChip
 import com.occaecat.hush.devices.Preset
 import com.occaecat.hush.devices.PresetGroup
 import com.occaecat.hush.devices.quickModes
+import com.occaecat.hush.link.HushLink.TOGGLE_SPEAK_TO_CHAT as TOGGLE_STC
+import com.occaecat.hush.link.HushLink.TOGGLE_UPSCALING as TOGGLE_DSEE
 import com.occaecat.hush.ui.sonySettings
 import com.occaecat.hush.mdr.AmbientMode
 import com.occaecat.hush.mdr.Charge
@@ -136,6 +138,8 @@ class SonyController(
             volumeSteps = s.volumeSteps,
             source = if (src == null || src.name == me) Icons.Outlined.Smartphone to "This phone" else Icons.Outlined.Laptop to src.name,
             details = sonyDetails(s),
+            // Controls handed to another source are not a failure.
+            failure = if (s.phase == Phase.FAILED && s.elsewhere == null) s.error ?: app.getString(R.string.couldn_t_connect) else null,
             disconnectedHelp = s.error?.takeIf { s.protocolV2 }
                 ?: ("Make sure ${s.deviceName ?: "the headphones"} are on and connected in Bluetooth settings. " +
                     "Only one app can hold the control channel, so close Sound Connect."),
@@ -213,6 +217,18 @@ class SonyController(
 
     override val sleepTarget = sonySleepTarget(vm)
     override val insights get() = sonyInsights(hs.value.modelName)
+
+    // Sony's Bluetooth headphones pair through Fast Pair; which models joined the Find Hub network depends on firmware.
+    override val findHub get() = true
+    private val hosts by lazy { SonyMultipoint(vm, scope) }
+    /** Only headsets with source management report who they are connected to. */
+    override val multipoint: com.occaecat.hush.devices.Multipoint? get() = hosts.takeIf {
+        hs.value.peers != null || hs.value.has(com.occaecat.hush.mdr.v1.FunctionType.PAIRING_DEVICE_MANAGEMENT_CLASSIC_BT)
+    }
+
+    /** Whenever there is a source list there is a Multipoint section (sonyDevice), and the row sits in it. */
+    override val placesConnectedDevices get() = true
+
     override val sceneSwitches = object : com.occaecat.hush.devices.SceneSwitches {
         override val list get() = if (hs.value.speakToChat != null) listOf(com.occaecat.hush.devices.SceneSwitch("speakToChat", "Speak-to-Chat")) else emptyList()
         override fun get(id: String) = if (id == "speakToChat") hs.value.speakToChat else null
@@ -222,6 +238,13 @@ class SonyController(
         com.occaecat.hush.devices.Transport.BLUETOOTH, hs.value.address,
         "Calls use Bluetooth's call profile, narrower than music. Music pauses while the test records.",
     )
+
+    @Composable
+    override fun authenticity(): com.occaecat.hush.ui.AuthCheck? {
+        val s by hs
+        // Only once the headset has said what it is: before that every check would read "unknown".
+        return if (s.modelName != null || s.protocolV2) com.occaecat.hush.ui.sonyAuthenticity(s) else null
+    }
 
     override val aboutRows: List<AboutRow> get() =
         sonyAbout(deviceUi, hs.value, app.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0)
@@ -238,12 +261,14 @@ class SonyController(
         StatusPane(s, vm, m)
     }
 
+    override val powerOff: (() -> Unit)? get() = if (hs.value.phase == Phase.CONNECTED) ({ vm.powerOff() }) else null
+
     override fun reconnect() { vm.connectSaved() }
-    override fun disconnect() { vm.disconnect() }
+    override fun disconnect() { vm.release() }
 
     override fun renderBitmap(context: Context): android.graphics.Bitmap? = com.occaecat.hush.ui.renderBitmap(context, hs.value)
 
-    /** The ColorOS-style quick panel. */
+    /** The quick panel. */
     override fun panelIntent(context: Context) =
         android.content.Intent(context, com.occaecat.hush.DeviceCardPanelActivity::class.java)
 
@@ -254,19 +279,31 @@ class SonyController(
 
         override val toggles = source.map { s ->
             listOfNotNull(
-                s.dseeAuto?.let { com.occaecat.hush.devices.QuickToggle("dsee", Labels.upscaling[s.upscalingType ?: 0x02] ?: "DSEE", it, true) },
-                s.speakToChat?.let { com.occaecat.hush.devices.QuickToggle("stc", "Speak-to-Chat", it, true) },
+                s.dseeAuto?.let { com.occaecat.hush.devices.QuickToggle(TOGGLE_DSEE, Labels.upscaling[s.upscalingType ?: 0x02] ?: "DSEE", it, true) },
+                s.speakToChat?.let { com.occaecat.hush.devices.QuickToggle(TOGGLE_STC, "Speak-to-Chat", it, true) },
             )
         }.stateIn(scope, SharingStarted.Eagerly, emptyList())
 
         override fun toggle(id: String) {
             val s = vm.state.value
             when (id) {
-                "dsee" -> s.dseeAuto?.let { vm.setDsee(!it) }
-                "stc" -> s.speakToChat?.let { vm.setSpeakToChat(!it) }
+                TOGGLE_DSEE -> s.dseeAuto?.let { vm.setDsee(!it) }
+                TOGGLE_STC -> s.speakToChat?.let { vm.setSpeakToChat(!it) }
             }
         }
     }
+
+    /** The headset's own prompts (ALERT_NTFY_PARAM), for shells that don't draw [Gate]. */
+    override val prompt: StateFlow<com.occaecat.hush.devices.Prompt?> = source.map { s ->
+        s.alert?.let { (type, actionType) ->
+            val askYesNo = actionType == 1
+            com.occaecat.hush.devices.Prompt(
+                message = Labels.headsetAlerts[type] ?: app.getString(R.string.the_headphones_need_your_confirmation_message, "$type"),
+                confirm = if (askYesNo) app.getString(R.string.change) else "OK",
+                dismiss = if (askYesNo) app.getString(R.string.cancel) else null,
+            ) { accepted -> vm.answerAlert(type, accepted) }
+        }
+    }.stateIn(scope, SharingStarted.Eagerly, null)
 
     override val openPage: StateFlow<String?> get() = DeepLink.target
     override fun consumeOpenPage() = DeepLink.consume()

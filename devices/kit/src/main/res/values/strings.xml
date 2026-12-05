@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="kit_group_noise">Noise control</string>
+    <string name="kit_group_sound">Sound</string>
+    <string name="kit_group_controls">Controls</string>
+    <string name="kit_group_earbuds">Earbuds</string>
+    <string name="kit_group_headphones">Headphones</string>
+    <string name="kit_equalizer_preset">Equalizer preset</string>
+    <string name="kit_not_reported">Not reported yet</string>
+    <string name="kit_untested_note">Not tested on hardware. If a control does nothing or the headset misbehaves, remove it from Hush and use the maker\'s app.</string>
+</resources>

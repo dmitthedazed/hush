@@ -135,8 +135,13 @@ object EarPodsController : DeviceController {
 
     override fun soundSections(scope: LazyStaggeredGridScope) = EarPods.eq.soundSections(scope)
 
+    @Composable
+    override fun authenticity(): com.occaecat.hush.ui.AuthCheck? {
+        val s by EarPods.state.collectAsState()
+        return earPodsAuthenticity(s)
+    }
+
     override fun deviceSections(scope: LazyStaggeredGridScope) {
-        scope.item { val s by EarPods.state.collectAsState(); Authenticity(s) }
         scope.item { Remote() }
         scope.item { val s by EarPods.state.collectAsState(); AppleDocs(s) }
     }

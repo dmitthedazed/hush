@@ -26,6 +26,9 @@ object Scenes {
 
     private val before = mutableMapOf<String, Before>()
 
+    /** Switches the scenes of a device set and may still hold, id → the value they were set to. */
+    private val held = mutableMapOf<String, Map<String, Boolean>>()
+
     fun toggle(key: String, c: DeviceController, scene: Scene) {
         if (_active.value[key] == scene.id) restore(key, c) else apply(key, c, scene)
     }
@@ -34,6 +37,7 @@ object Scenes {
         // Going from one scene straight to another keeps the original state, so turning off returns to it.
         if (key !in _active.value) before[key] = snapshot(c)
         perform(c, scene.action)
+        if (scene.action.switches.isNotEmpty()) held[key] = held[key].orEmpty() + scene.action.switches
         _active.update { it + (key to scene.id) }
     }
 
@@ -46,14 +50,26 @@ object Scenes {
         apply(t.key, t.controller, scenes[(i + 1) % scenes.size])
     }
 
-    /** A manual change elsewhere means no scene is "on" any more (and there's nothing to go back to). */
-    fun clear(key: String) {
+    /**
+     * A manual change elsewhere means no scene is "on" any more. What the user changed stays; the switches the scene
+     * flipped behind it (Speak-to-Chat going off with "Commute") go back when [c] is given, unless they were moved
+     * again since. Without this a scene left by its noise button kept its switches for good.
+     */
+    fun clear(key: String, c: DeviceController? = null) {
         _active.update { it - key }
-        before.remove(key)
+        val b = before.remove(key)
+        val set = held.remove(key)
+        val sw = c?.sceneSwitches ?: return
+        if (b == null || set == null) return
+        set.forEach { (id, v) ->
+            val was = b.switches[id] ?: return@forEach
+            if (was != v && sw.get(id) == v) sw.set(id, was)
+        }
     }
 
     private fun restore(key: String, c: DeviceController) {
         val b = before.remove(key)
+        held.remove(key)
         _active.update { it - key }
         b ?: return
         b.noise?.let { n -> if (n != c.noise?.state?.value) c.noise?.apply(n.active, n.level?.value, n.voiceFocus) }

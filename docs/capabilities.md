@@ -24,7 +24,8 @@ external GNP module over RFCOMM (not ported yet; from its public feature set).
 | Wear detection / auto-pause | HW (pause when removed) | — | HW on WF | HW on Elite |
 | Speak-to-Chat | HW | — | HW on WF | — |
 | Button remap (custom button, assignable keys) | HW | — (inline remote fixed) | HW on WF | partial HW |
-| Multipoint / peers | HW | — | HW on WF | HW |
+| Multipoint switch | HW | — | HW on WF | HW |
+| Connected devices (who is connected, how many fit, disconnect one) | — (the XM4 doesn't report its sources) | — | HW on Sony models with source management | not mapped yet |
 | Auto power-off, voice guidance, vibration | HW | — | HW on WF | partly HW |
 | Firmware version / update check | HW + Sony server | descriptor version only | HW on WF | HW |
 | Volume limit | HW (max volume) | — | — | — |
@@ -49,7 +50,8 @@ external GNP module over RFCOMM (not ported yet; from its public feature set).
 | Quick controls (widgets, tiles) | universal | `QuickControls` (derived from noise/EQ) | from the EQ switch when there is no noise control |
 | Device switches (Speak-to-Chat…) | device-only, generic rows | `SceneSwitches`, `SettingsGroup` | none |
 | Wear detection / auto-pause | device-only | `SettingsGroup` row | none (no sensor on the phone) |
-| Button remap, multipoint, auto-off, voice guidance, codec | device-only | `SettingsGroup` rows | none |
+| Connected devices | universal shape, device data | `Multipoint` (`MultipointState`, `MultipointHost`) | none: only the headphones know their hosts |
+| Button remap, the multipoint switch, auto-off, voice guidance, codec | device-only | `SettingsGroup` rows | none |
 | Volume limit | device-only for now | `SettingsGroup` row | possible later (see below), not built |
 | Authenticity, guides, help | device-only sections | `deviceSections` / `aboutRows` | — |
 
@@ -82,7 +84,7 @@ external GNP module over RFCOMM (not ported yet; from its public feature set).
 ```
 protocol/mdr        pure Kotlin (JVM): MDR frames, v1/v2 commands, parsers, model. No Android, no UI. JVM tests.
 devices/sony-core   Android, no UI: MDR transport (RFCOMM socket, A2DP watcher) and the Sony session
-                    (HeadphonesController), shared by the phone, watch and TV apps.
+                    (HeadphonesController). The apps reach it through devices/sony, never directly.
 link                the phone ↔ watch contract (Snapshot, Command) in no brand's terms.
 devices/api         the contract: DeviceController + capabilities (Source, Capabilities, Contract), phone fallbacks
                     (PhoneEqualizer, BluetoothBattery, PhoneSleepTarget), scenes, insights, AutoEq.

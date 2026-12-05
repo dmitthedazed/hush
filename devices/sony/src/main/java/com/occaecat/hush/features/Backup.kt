@@ -1,7 +1,8 @@
 package com.occaecat.hush.features
 
 import android.content.Context
-import android.net.Uri
+import com.occaecat.hush.backup.AppBackup
+import com.occaecat.hush.Phase
 import com.occaecat.hush.HeadphonesController
 import com.occaecat.hush.HeadphonesState
 import com.occaecat.hush.assistant.Assistant
@@ -12,62 +13,32 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * One JSON file with everything Hush keeps: the EQ library, scenes and automation for every device (Adaptive Sound Control, places,
- * app profiles), small preferences, optionally the insights history, and a snapshot of the headset's own settings.
- * Plain JSON on purpose, so the laptop's sony-mdr helper can read the same file.
+ * Sony's parts of Hush's backup (Settings → Backup, [AppBackup]): the touch-and-hold choice and the sleep timer's
+ * power-off switch under "prefs", and a snapshot of the connected headset's own settings under "headset". Restoring
+ * writes the headset settings that don't force a reconnect, and only to a headset that is connected.
  */
 object Backup {
-    const val FORMAT = "hush-backup"
-    const val VERSION = 1
-
-    data class Summary(val created: Long, val model: String?, val eqCount: Int, val sceneCount: Int, val hasInsights: Boolean, val hasHeadset: Boolean)
-
-    fun export(context: Context, state: HeadphonesState, includeInsights: Boolean): String {
-        val o = JSONObject()
-            .put("format", FORMAT).put("version", VERSION).put("created", System.currentTimeMillis())
-            .put("model", state.modelName ?: JSONObject.NULL)
-            .put("scenes", com.occaecat.hush.scenes.SceneStore.exportJson())
-            .put("eqLibrary", com.occaecat.hush.devices.EqLibrary.exportJson())
-            .put("prefs", JSONObject()
-                .put("holdAction", Assistants.current(context).name)
-                .put("sleepPowerOff", SleepTimer.powerOffWhenDone(context)))
-            .put("headset", headsetSnapshot(state))
-        if (includeInsights) o.put("insights", Insights.exportJson())
-        return o.toString(2)
-    }
-
-    fun read(context: Context, uri: Uri): JSONObject {
-        val text = context.contentResolver.openInputStream(uri)!!.use { it.readBytes().toString(Charsets.UTF_8) }
-        val o = JSONObject(text)
-        require(o.optString("format") == FORMAT) { "Not a Hush backup" }
-        return o
-    }
-
-    fun summary(o: JSONObject): Summary {
-        val sound = o.optJSONObject("sound")
-        val scenes = o.optJSONObject("scenes")?.optJSONObject("devices")?.let { d ->
-            d.keys().asSequence().sumOf { d.getJSONObject(it).optJSONArray("scenes")?.length() ?: 0 }
-        } ?: sound?.optJSONArray("scenes")?.length() ?: 0
-        return Summary(
-            o.optLong("created"), o.optString("model").takeIf { it.isNotEmpty() && it != "null" },
-            o.optJSONObject("eqLibrary")?.optJSONArray("curves")?.length() ?: sound?.optJSONArray("library")?.length() ?: 0, scenes,
-            o.has("insights"), o.optJSONObject("headset")?.length()?.let { it > 0 } == true,
-        )
-    }
-
-    /** Restores the phone side; with [applyHeadset] also writes the headset settings that don't force a reconnect. */
-    fun restore(context: Context, o: JSONObject, applyHeadset: Boolean, restoreInsights: Boolean) {
-        o.optJSONObject("eqLibrary")?.let(com.occaecat.hush.devices.EqLibrary::importJson)
-        // Hush 0.18 keeps scenes and automation for every device; older backups held the XM4's alone, under "sound".
-        o.optJSONObject("scenes")?.let(com.occaecat.hush.scenes.SceneStore::importJson)
-            ?: o.optJSONObject("sound")?.let(com.occaecat.hush.scenes.SceneStore::importLegacy)
-        o.optJSONObject("prefs")?.let { p ->
-            p.optString("holdAction").takeIf { it.isNotEmpty() }?.let { runCatching { Assistant.valueOf(it) }.getOrNull() }
-                ?.let { Assistants.set(context, it) }
-            if (p.has("sleepPowerOff")) SleepTimer.setPowerOffWhenDone(context, p.getBoolean("sleepPowerOff"))
-        }
-        if (restoreInsights) o.optJSONObject("insights")?.let(Insights::importJson)
-        if (applyHeadset) o.optJSONObject("headset")?.let { applyHeadset(HeadphonesController.get(context), it) }
+    fun register(context: Context) {
+        val app = context.applicationContext
+        AppBackup.register(object : AppBackup.Section {
+            override val key = "prefs"
+            override fun export() = JSONObject()
+                .put("holdAction", Assistants.current(app).name)
+                .put("sleepPowerOff", SleepTimer.powerOffWhenDone(app))
+            override fun restore(o: JSONObject) {
+                o.optString("holdAction").takeIf { it.isNotEmpty() }?.let { runCatching { Assistant.valueOf(it) }.getOrNull() }
+                    ?.let { Assistants.set(app, it) }
+                if (o.has("sleepPowerOff")) SleepTimer.setPowerOffWhenDone(app, o.getBoolean("sleepPowerOff"))
+            }
+        })
+        AppBackup.register(object : AppBackup.Section {
+            override val key = "headset"
+            override fun export() = HeadphonesController.get(app).state.value.takeIf { it.phase == Phase.CONNECTED }?.let(::headsetSnapshot)
+            override fun restore(o: JSONObject) {
+                val c = HeadphonesController.get(app)
+                if (c.state.value.phase == Phase.CONNECTED) applyHeadset(c, o)
+            }
+        })
     }
 
     private fun headsetSnapshot(s: HeadphonesState) = JSONObject().apply {

@@ -8,6 +8,7 @@ import androidx.compose.material.icons.outlined.Bluetooth
 import androidx.compose.material.icons.outlined.Category
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Fingerprint
+import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Headphones
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Language
@@ -39,6 +40,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import com.occaecat.hush.HeadphonesState
+import com.occaecat.hush.devices.AudioFormat
 import com.occaecat.hush.devices.Detail
 import com.occaecat.hush.devices.DetailGroup
 
@@ -56,6 +58,11 @@ fun sonyDetails(state: HeadphonesState): List<DetailGroup> {
             add(Info(Icons.Outlined.Info, "Firmware", state.firmware))
             add(Info(Icons.Outlined.Tag, "Serial number", state.serial, hidden = true))
             add(Info(Icons.Outlined.Bluetooth, "Bluetooth address", state.address, hidden = true))
+        }),
+        group("Audio", buildList {
+            val format = AudioFormat.of(state.codec?.label)
+            add(Info(Icons.Outlined.GraphicEq, "Codec", format?.label ?: state.codec?.label?.takeIf { it != "—" }))
+            add(Info(Icons.Outlined.Info, "About this codec", format?.summary))
         }),
         group("Firmware updates", buildList {
             add(Info(Icons.Outlined.Public, "Region", u[4]?.let { regionLabel(it) }))

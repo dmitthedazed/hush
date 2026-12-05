@@ -2,6 +2,8 @@
 
 package com.occaecat.hush.ui
 
+import androidx.compose.ui.res.stringResource
+import com.occaecat.hush.R as Res
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.draw.clip
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
@@ -17,6 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoGraph
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Favorite
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.LibraryMusic
 import androidx.compose.material.icons.outlined.Smartphone
@@ -75,6 +78,7 @@ fun DeviceUi(c: DeviceController, key: String, tab: androidx.compose.runtime.Mut
     }
     c.Gate {
         val settings = c.settings()
+        val activityOn = com.occaecat.hush.settings.AppSettings.values.collectAsState().value.activity
         DeviceShell(
             listen = { ListenPage(c, s, settings.filter { it.tab == Tab.LISTEN }) },
             sound = { SoundPage(c, s, key, settings.filter { it.tab == Tab.SOUND }) },
@@ -82,6 +86,9 @@ fun DeviceUi(c: DeviceController, key: String, tab: androidx.compose.runtime.Mut
             openDevice = open,
             statusPane = c.statusPane,
             tabState = tab,
+            activity = if (activityOn) ({
+                ActivityTab(c.insights?.let { p -> p.key to { nav.push(Route.Insight(key, "hearing")) } })
+            }) else null,
         )
         c.Overlays()
     }
@@ -111,7 +118,7 @@ private fun ListenPage(c: DeviceController, s: DeviceState, settings: List<Setti
                     else -> colors.primaryContainer
                 },
                 onTap = if (s.connection == Connection.CONNECTED) c::onHeroTap else null,
-                tapLabel = "Refresh",
+                tapLabel = stringResource(Res.string.refresh),
                 image = { m -> c.Render(m, s.connected) },
                 status = {
                     val label = s.statusLabel
@@ -123,7 +130,7 @@ private fun ListenPage(c: DeviceController, s: DeviceState, settings: List<Setti
                             Text(label.second, style = MaterialTheme.typography.titleMedium)
                         }
                         s.connected -> {}
-                        else -> Text(s.statusText ?: "Not connected", style = MaterialTheme.typography.headlineSmallEmphasized)
+                        else -> Text(s.statusText ?: stringResource(Res.string.not_connected), style = MaterialTheme.typography.headlineSmallEmphasized)
                     }
                 },
                 shrinkStatus = !s.connected,
@@ -135,27 +142,36 @@ private fun ListenPage(c: DeviceController, s: DeviceState, settings: List<Setti
             )
         }) else null,
     ) {
-        s.banner?.let { wideItem { SettlingBanner(it, ItemWidth) } }
+        s.banner?.let { wideItem("banner") { SettlingBanner(it, ItemWidth) } }
         // Disconnected, the hero already says so; below it, what to do (or all of it, when the hero is hidden).
-        if (!s.connected) wideItem { if (showHero) DisconnectedHelp(s, ItemWidth) else NotConnected(c, s, ItemWidth) }
+        if (!s.connected) wideItem("offline") { if (showHero) DisconnectedHelp(s, ItemWidth) else NotConnected(c, s, ItemWidth) }
+        // The device's own cards come next: disconnected, they are what to do about it.
+        c.listenSections(this)
         if (s.connected) c.noise?.let { noise ->
-            item {
+            item(key = "noise", contentType = "noise") {
                 val ui by noise.state.collectAsState()
                 ui?.let { NoiseControlCard(noise, it, ItemWidth) }
             }
         }
-        if (s.connected && key != null && (c.noise != null || c.equalizer != null)) item { ScenesRow(key, c, ItemWidth) }
-        c.listenSections(this)
-        if (s.connected) settings.forEach { g -> item { SettingsGroupView(g, ItemWidth) } }
-        if (s.connected) item {
+        if (s.connected && key != null && (c.noise != null || c.equalizer != null)) item(key = "scenes", contentType = "scenes") { ScenesRow(key, c, ItemWidth) }
+        // What plays and how loud comes before the switches: it is used every day, they are set once.
+        if (s.connected) item(key = "player", contentType = "player") {
             NowPlayingCard(
                 ItemWidth,
-                source = s.source ?: (Icons.Outlined.Smartphone to "This phone"),
+                source = s.source ?: (Icons.Outlined.Smartphone to stringResource(Res.string.hosts_this_phone)),
                 fallback = s.track,
                 badge = { SleepTimerChip() },
                 volume = s.volume?.let { v -> { VolumeRow(v, s.volumeSteps, c::setVolume) } },
             )
         }
+        if (s.connected) settingsItems(settings)
+    }
+}
+
+/** A device's settings groups as grid items. Keyed by title, so a group that appears or leaves doesn't reset the others. */
+private fun androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridScope.settingsItems(groups: List<SettingsGroup>) {
+    groups.forEachIndexed { i, g ->
+        item(key = "group:" + (g.title ?: "#$i"), contentType = "group") { SettingsGroupView(g, ItemWidth) }
     }
 }
 
@@ -168,7 +184,7 @@ private fun SoundPage(c: DeviceController, s: DeviceState, key: String, settings
     val eqState = eq?.state?.collectAsState()?.value
     var autoEqOpen by rememberSaveable { mutableStateOf(false) }
     TabScaffold(
-        title = "Sound",
+        title = stringResource(Res.string.sound),
         subtitle = s.subtitle,
         // Same frame as Listen: the equalizer is the page's hero, so there is no app bar while it is shown.
         hero = if (s.connected && eq != null && eqState != null) ({
@@ -177,7 +193,7 @@ private fun SoundPage(c: DeviceController, s: DeviceState, key: String, settings
                 onBand = eq::setBand,
                 onReset = eq::reset,
                 onCompare = eq::compare,
-                actions = { eq.toggle?.let { t -> Switch(eqState.enabled, t, Modifier.padding(start = Space.s)) } },
+                actions = { eq.toggle?.let { t -> HushSwitch(eqState.enabled, t, Modifier.padding(start = Space.s)) } },
                 extra = {
                     if (eq.providedBy == Source.PHONE) PhoneSourceNote(Feature.EQUALIZER, Modifier.padding(horizontal = Space.l, vertical = Space.xs))
                     eq.HeroExtra()
@@ -185,13 +201,13 @@ private fun SoundPage(c: DeviceController, s: DeviceState, key: String, settings
             )
         }) else null,
     ) {
-        s.banner?.let { wideItem { SettlingBanner(it, ItemWidth) } }
+        s.banner?.let { wideItem("banner") { SettlingBanner(it, ItemWidth) } }
         if (!s.connected) {
-            wideItem { NotConnected(c, s, ItemWidth) }
+            wideItem("offline") { NotConnected(c, s, ItemWidth) }
             return@TabScaffold
         }
         if (eq != null) {
-            item {
+            item(key = "presets", contentType = "presets") {
                 val groups by eq.presets.collectAsState()
                 val library by com.occaecat.hush.devices.EqLibrary.items.collectAsState()
                 val enabled = eqState?.enabled != false
@@ -203,31 +219,32 @@ private fun SoundPage(c: DeviceController, s: DeviceState, key: String, settings
                         PresetChips(g.presets.map { p -> Triple(p.name, p.active) { eq.selectPreset(p.id) } }, enabled = enabled)
                     }
                     if (saved.isNotEmpty() && eqState?.editable != false) {
-                        SectionHeader("Library")
+                        SectionHeader(stringResource(Res.string.library))
                         PresetChips(saved.map { c -> Triple(c.name, eqState?.levels == c.levels) { eq.applyLevels(c.levels) } }, enabled = enabled)
                     }
                 }
             }
-            if (eqState?.editable != false) item {
+            if (eqState?.editable != false) item(key = "personalize", contentType = "rows") {
                 val applied by eq.autoEqApplied.collectAsState()
                 val library by com.occaecat.hush.devices.EqLibrary.items.collectAsState()
                 val n = library.count { it.layout == eq.layout }
                 Column(ItemWidth) {
-                    SectionHeader("Personalize")
+                    SectionHeader(stringResource(Res.string.personalize))
                     SegmentedGroup {
-                        ValueRow(0, 2, Icons.Outlined.AutoGraph, "AutoEq",
-                            applied?.let { "AutoEq · $it" },
+                        ValueRow(0, 2, Icons.Outlined.AutoGraph, stringResource(Res.string.autoeq_title),
+                            applied?.let { stringResource(Res.string.autoeq, it) },
                             enabled = eqState?.enabled != false) { autoEqOpen = true }
-                        ValueRow(1, 2, Icons.Outlined.LibraryMusic, "EQ library",
-                            when (n) { 0 -> null; 1 -> "1 saved curve"; else -> "$n saved curves" },
+                        ValueRow(1, 2, Icons.Outlined.LibraryMusic, stringResource(Res.string.eq_library),
+                            when (n) { 0 -> null; 1 -> stringResource(Res.string.s_1_saved_curve); else -> stringResource(Res.string.saved_curves, n) },
                             modifier = Modifier.sharedPage(Route.EqLibrary(key).pageKey!!)) { nav.push(Route.EqLibrary(key)) }
                     }
                 }
             }
         }
-        if (c.noise != null || c.equalizer != null) item { AutomationSection(key, c, ItemWidth) { nav.push(Route.Automation(key, it)) } }
-        settings.forEach { g -> item { SettingsGroupView(g, ItemWidth) } }
+        // The device's own sound switches sit with the equalizer; automation, which is Hush's, comes after them.
+        settingsItems(settings)
         c.soundSections(this)
+        if (c.noise != null || c.equalizer != null) item(key = "automation", contentType = "rows") { AutomationSection(key, c, ItemWidth) { nav.push(Route.Automation(key, it)) } }
     }
     if (autoEqOpen && eq != null) AutoEqSheet(eq.autoEq.exactName ?: s.model, eq.autoEq) { autoEqOpen = false }
 }
@@ -241,33 +258,56 @@ private fun DevicePage(c: DeviceController, s: DeviceState, key: String, setting
     val fw = c.firmware
     val fwPending = fw?.pending()
     val fwChecking = fw?.checking() == true
-    TabScaffold(title = "Device", subtitle = null) {
-        s.banner?.let { wideItem { SettlingBanner(it, ItemWidth) } }
-        item { DeviceCard(c, s, key, ItemWidth.padding(top = Space.s)) }
-        if (s.connected) settings.forEach { g -> item { SettingsGroupView(g, ItemWidth) } }
+    // The device's connections: a row the device puts next to its own multipoint switch, or one under Tools.
+    val hosts = c.multipoint.takeIf { s.connected }
+    val hostsRow: (@Composable (Int, Int) -> Unit)? = hosts?.let { m -> { i, n -> ConnectedDevicesRow(i, n, m) { nav.push(Route.Hosts(key)) } } }
+    androidx.compose.runtime.CompositionLocalProvider(com.occaecat.hush.devices.LocalConnectedDevicesRow provides hostsRow) {
+    TabScaffold(title = stringResource(Res.string.device), subtitle = null) {
+        s.banner?.let { wideItem("banner") { SettlingBanner(it, ItemWidth) } }
+        item(key = "card", contentType = "card") { DeviceCard(c, s, key, ItemWidth.padding(top = Space.s)) }
+        if (s.connected) settingsItems(settings)
         c.deviceSections(this)
-        if (s.connected && c.microphone != null) item { MicTestRow(ItemWidth) { nav.push(Route.MicTest(key)) } }
-        c.insights?.let { profile ->
-            item {
-                InsightsSection(profile, live(s), ItemWidth) { nav.push(Route.Insight(key, it)) }
+        // Pages Hush has for what the device can do, in one group instead of a section each.
+        val multipoint = hosts.takeUnless { c.placesConnectedDevices }
+        val mic = s.connected && c.microphone != null
+        if (multipoint != null || mic) item(key = "tools", contentType = "rows") {
+            val n = (if (multipoint != null) 1 else 0) + (if (mic) 1 else 0)
+            Column(ItemWidth) {
+                SectionHeader(stringResource(Res.string.tools), top = Space.s)
+                SegmentedGroup {
+                    if (multipoint != null) hostsRow?.invoke(0, n)
+                    if (mic) MicTestRow(n - 1, n) { nav.push(Route.MicTest(key)) }
+                }
             }
         }
-        item {
+        c.insights?.let { profile ->
+            item(key = "insights", contentType = "rows") {
+                // With the Activity tab on, Hearing is there.
+                val activityOn = com.occaecat.hush.settings.AppSettings.values.collectAsState().value.activity
+                InsightsSection(profile, live(s), ItemWidth, hearing = !activityOn) { nav.push(Route.Insight(key, it)) }
+            }
+        }
+        item(key = "about", contentType = "rows") {
+            val auth = c.authenticity()
+            var showAuth by rememberSaveable { mutableStateOf(false) }
+            if (showAuth && auth != null) AuthenticitySheet(auth) { showAuth = false }
             // The app's own pages are destinations (rows grow into them); a device's own rows open what it draws.
             val rows = buildList {
-                add(com.occaecat.hush.devices.AboutRow(Icons.Outlined.SystemUpdate, "Updates", updatesSummary(app, fwPending, fwChecking)) {
+                add(com.occaecat.hush.devices.AboutRow(Icons.Outlined.SystemUpdate, stringResource(Res.string.updates), updatesSummary(app, fwPending, fwChecking)) {
                     nav.push(Route.Updates(key))
                 } to Route.Updates(key).pageKey)
                 addAll(c.aboutRows.map { it to null })
-                add(com.occaecat.hush.devices.AboutRow(Icons.Outlined.Tune, "Features", null) {
+                // Is it the real thing: one row here, the checks behind it, instead of a card of its own on the tab.
+                if (auth != null) add(com.occaecat.hush.devices.AboutRow(
+                    auth.icon, stringResource(com.occaecat.hush.ui.R.string.authenticity),
+                    auth.title + " · " + stringResource(com.occaecat.hush.ui.R.string.of_checks_passed, auth.passed, auth.items.size),
+                ) { showAuth = true } to null)
+                add(com.occaecat.hush.devices.AboutRow(Icons.Outlined.Tune, stringResource(Res.string.features), null) {
                     nav.push(Route.Features(key))
                 } to Route.Features(key).pageKey)
-                add(com.occaecat.hush.devices.AboutRow(Icons.Outlined.Favorite, "About Hush", null) {
-                    nav.push(Route.About(key))
-                } to Route.About(key).pageKey)
             }
-            Column(ItemWidth.padding(bottom = Space.l)) {
-                SectionHeader("About", top = Space.s)
+            Column(ItemWidth) {
+                SectionHeader(stringResource(Res.string.about), top = Space.s)
                 SegmentedGroup {
                     rows.forEachIndexed { i, (r, page) ->
                         ValueRow(i, rows.size, r.icon, r.title, r.value,
@@ -276,6 +316,18 @@ private fun DevicePage(c: DeviceController, s: DeviceState, key: String, setting
                 }
             }
         }
+        // The app itself, apart from the device: it is the same on every device's tab.
+        item(key = "app", contentType = "rows") {
+            Column(ItemWidth.padding(bottom = Space.l)) {
+                SectionHeader(stringResource(Res.string.app_name_section), top = Space.s)
+                SegmentedGroup {
+                    ValueRow(0, 2, Icons.Outlined.Settings, stringResource(com.occaecat.hush.R.string.about_row_settings), null) { nav.push(Route.Settings) }
+                    ValueRow(1, 2, Icons.Outlined.Favorite, stringResource(Res.string.about_hush), null,
+                        modifier = Modifier.sharedPage(Route.About(key).pageKey!!)) { nav.push(Route.About(key)) }
+                }
+            }
+        }
+    }
     }
 }
 
@@ -300,7 +352,7 @@ private fun DeviceCard(c: DeviceController, s: DeviceState, key: String, modifie
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         title()
-                        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, "Device details", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, stringResource(Res.string.device_details), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     } else Row { title() }
                     if (s.connected && s.batteries.isNotEmpty()) BatteryStatus(s.batteries) { c.partImage(it) }
                     val chips = if (s.connected) s.heroChips.take(1) else emptyList()
@@ -319,21 +371,24 @@ private fun DeviceCard(c: DeviceController, s: DeviceState, key: String, modifie
             val host = com.occaecat.hush.devices.LocalDeviceHost.current
             var removing by androidx.compose.runtime.remember { mutableStateOf(false) }
             Spacer(Modifier.height(Space.m))
-            Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+            // A flow, not a row: at a large font scale the labelled buttons take a line each instead of being cut short.
+            androidx.compose.foundation.layout.FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(Space.s), verticalArrangement = Arrangement.spacedBy(Space.s),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
                 with(c) { CardActions() }
                 // Icon only: three labelled buttons don't fit a phone ("Disconne…"), and Remove asks first anyway.
                 if (host?.current != null) androidx.compose.material3.OutlinedIconButton(onClick = { removing = true }) {
-                    Icon(Icons.Outlined.DeleteOutline, "Remove")
+                    Icon(Icons.Outlined.DeleteOutline, stringResource(Res.string.hosts_remove))
                 }
             }
             val device = host?.current
             if (removing && device != null) ConfirmDialog(
                 if (device.transport == com.occaecat.hush.devices.Transport.BLUETOOTH)
-                    "${device.name} leaves the device switcher and Hush stops connecting to it. It stays paired with the " +
-                        "phone; add it again any time."
-                else "${device.name} leaves the device switcher, with its equalizer settings kept. Add it again any time.",
+                    stringResource(Res.string.leaves_the_device_switcher_and_hush, device.name)
+                else stringResource(Res.string.leaves_the_device_switcher_with_its, device.name),
                 onConfirm = { host.remove(device) }, onDismiss = { removing = false },
-                title = "Remove ${device.name}?", confirm = "Remove",
+                title = stringResource(Res.string.hosts_forget_title, device.name), confirm = stringResource(Res.string.hosts_remove),
             )
         }
     }
@@ -362,8 +417,8 @@ fun SettlingBanner(text: String, modifier: Modifier = Modifier) {
             LoadingIndicator(Modifier.size(48.dp), color = MaterialTheme.colorScheme.onTertiaryContainer)
             Spacer(Modifier.width(Space.m))
             Column {
-                Text("Reconnecting", style = MaterialTheme.typography.titleMediumEmphasized)
-                Text("$text. This takes a few seconds.", style = MaterialTheme.typography.bodyMedium)
+                Text(stringResource(Res.string.reconnecting), style = MaterialTheme.typography.titleMediumEmphasized)
+                Text(stringResource(Res.string.this_takes_a_few_seconds, text), style = MaterialTheme.typography.bodyMedium)
             }
         }
     }
@@ -373,7 +428,7 @@ fun SettlingBanner(text: String, modifier: Modifier = Modifier) {
 @Composable
 private fun DisconnectedHelp(s: DeviceState, modifier: Modifier) {
     Text(
-        s.disconnectedHelp ?: "Connect ${s.name} to this phone and its controls show up here.",
+        s.disconnectedHelp ?: stringResource(Res.string.connect_to_this_phone_and_its, s.name),
         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
         textAlign = TextAlign.Center, modifier = modifier.padding(horizontal = Space.l, vertical = Space.l),
     )
@@ -385,7 +440,7 @@ private fun NotConnected(c: DeviceController, s: DeviceState, modifier: Modifier
     Column(modifier.padding(vertical = 48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         c.Render(Modifier.size(112.dp), false)
         Spacer(Modifier.height(Space.m))
-        Text(s.statusText ?: "Not connected", style = MaterialTheme.typography.headlineSmallEmphasized)
+        Text(s.statusText ?: stringResource(Res.string.not_connected), style = MaterialTheme.typography.headlineSmallEmphasized)
         s.disconnectedHelp?.let {
             Spacer(Modifier.height(Space.s))
             Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
