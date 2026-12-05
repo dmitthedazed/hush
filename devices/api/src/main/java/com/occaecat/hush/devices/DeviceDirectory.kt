@@ -50,7 +50,9 @@ open class DeviceDirectory(val all: List<DeviceModule>) {
             .stateIn(scope, SharingStarted.Eagerly, all.flatMap { it.devices.value })
     }
 
-    private fun merge(registered: List<DeviceRegistry.Entry>, live: List<Device>) =
+    /** Registered devices of the brands this build ships (a different build may have saved others). */
+    @androidx.annotation.VisibleForTesting(otherwise = androidx.annotation.VisibleForTesting.PRIVATE)
+    fun merge(registered: List<DeviceRegistry.Entry>, live: List<Device>) =
         registered.filter { r -> all.any { it.id == r.moduleId } }.map { r ->
             val l = live.firstOrNull { it.key == r.key }
             Device(r.key, r.moduleId, r.name, r.transport, active = l?.active == true, modelId = r.modelId, address = r.address)
