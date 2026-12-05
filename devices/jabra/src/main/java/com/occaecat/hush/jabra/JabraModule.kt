@@ -58,6 +58,7 @@ object JabraModule : DeviceModule {
     private val controllers = mutableMapOf<String, JabraController>()
     private var selected: String? = null
     private var watchingAudio = false
+    private var autoReconnect = true
     private lateinit var app: Context
 
     private val bluetoothReceiver = object : BroadcastReceiver() {
@@ -119,6 +120,7 @@ object JabraModule : DeviceModule {
     override fun remembered(context: Context): List<Candidate> = emptyList()
 
     private fun connectAudio(addresses: List<String>) {
+        if (!autoReconnect) return
         val entry = savedJabraAudioDevice(DeviceRegistry.items.value, addresses, selected) ?: return
         onOpen(
             Device(entry.key, id, entry.name, entry.transport, active = false, modelId = entry.modelId, address = entry.address),
@@ -144,8 +146,11 @@ object JabraModule : DeviceModule {
         if (selected == address) { selected = null; live.value = emptyList() }
     }
 
+    override fun setAutoReconnect(allowed: Boolean) { autoReconnect = allowed }
+
     override fun release() {
-        // No selected unit: the ACL receiver then reconnects nothing.
+        // Audio links coming up afterwards must not open a session again.
+        autoReconnect = false
         selected = null
         controllers.values.forEach { it.disconnect() }
         live.value = emptyList()
